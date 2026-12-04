@@ -1,0 +1,1238 @@
+<title>Controller Simulator</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: a control-room bench. Controller panel and plant schematic side by side, trends and tables below. */
+:root {
+  --bg: #eef1f3; --panel: #ffffff; --ink: #18222b; --muted: #5d6b78; --line: #cfd7de;
+  --accent: #0b6e8f; --accent-ink: #ffffff; --on: #1f9d55; --fault: #c8372d; --warn: #b7791f;
+  --housing: #2b3238; --housing-ink: #dfe6ea; --housing-line: #48525b; --led-off: #56616b;
+  --lcd-bg: #dfe9f2; --lcd-fg: #16263a; --tp-bg: #ffffff; --tp-ink: #000000; --water: #0b6e8f; --still: #9aa7b2; --hot: #c8372d;
+  --sans: "IBM Plex Sans", system-ui, sans-serif; --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12171b; --panel: #1b2228; --ink: #e4eaee; --muted: #94a2ae; --line: #313b44;
+  --accent: #4fb3d4; --accent-ink: #06222c; --on: #45c47d; --fault: #f0685e; --warn: #e0a84a;
+  --housing: #0d1114; --housing-ink: #dfe6ea; --housing-line: #39434c; --led-off: #3d4750;
+  --water: #4fb3d4; --still: #5d6b78; --hot: #f0685e; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12171b; --panel: #1b2228; --ink: #e4eaee; --muted: #94a2ae; --line: #313b44;
+  --accent: #4fb3d4; --accent-ink: #06222c; --on: #45c47d; --fault: #f0685e; --warn: #e0a84a;
+  --housing: #0d1114; --housing-ink: #dfe6ea; --housing-line: #39434c; --led-off: #3d4750;
+  --water: #4fb3d4; --still: #5d6b78; --hot: #f0685e; color-scheme: dark }
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 14px; line-height: 1.4;
+  padding-block: 12px 32px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)) }
+h1 { font-size: 18px; font-weight: 600; margin: 0 }
+h2 { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px }
+h3 { font-size: 12px; font-weight: 600; color: var(--muted); margin: 0 0 6px }
+.mono, td.v, .val { font-family: var(--mono); font-variant-numeric: tabular-nums }
+.bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 14px }
+.bar .sub { color: var(--muted); font-size: 12px }
+.bar .grow { flex: 1 1 auto }
+.ctl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
+button, select, input { font: inherit; color: inherit }
+button, select { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 5px 10px; cursor: pointer }
+button:hover, select:hover { border-color: var(--accent) }
+button:focus-visible, select:focus-visible, input:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+button.primary, button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent) }
+input[type=number], input[type=text], input[type=search] { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; width: 6.5em }
+.cfg { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin-bottom: 14px; padding: 10px 14px }
+.cfg label { font-size: 12px; color: var(--muted) }
+.cfg #cfg-name, .cfg #prj-file, .cfg #prj-name { width: 15em; max-width: 100% }
+.cfg #prj-note { flex: 1 1 100%; min-height: 1.2em }
+.term.absent { border-color: var(--fault) }
+.cfg #cfg-note { flex: 1 1 100%; min-height: 1.2em }
+#welcome { padding: 28px 22px; max-width: 46em }
+#welcome h2 { font-size: 16px; letter-spacing: 0; text-transform: none; color: var(--ink) }
+#welcome p { margin: 0 0 12px; color: var(--muted) }
+.checks { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; font-size: 12px }
+.checks label { display: flex; align-items: center; gap: 6px }
+#linksform label input { flex: 0 1 58%; min-width: 0; max-width: 58%; width: auto }
+#linksform label select { flex: 0 0 auto }
+.term.free { opacity: .3 }
+.grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px }
+@media (max-width: 900px) { .grid { grid-template-columns: minmax(0, 1fr) } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px; min-width: 0 }
+.wide { grid-column: 1 / -1 }
+/* controller */
+.plc { background: var(--housing); color: var(--housing-ink); border-radius: 8px; padding: 10px; display: grid; gap: 10px }
+.strip { display: flex; flex-wrap: wrap; gap: 4px }
+.strip-label { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--housing-ink); opacity: .7; margin-bottom: 3px }
+.term { flex: 1 1 74px; min-width: 74px; max-width: 110px; border: 1px solid var(--housing-line); border-radius: 3px; padding: 3px 5px; font-size: 10px; line-height: 1.25; background: transparent; color: var(--housing-ink); text-align: left }
+button.term:hover { border-color: var(--accent) }
+.term b { font-family: var(--mono); font-weight: 500; font-size: 11px; display: flex; align-items: center; gap: 5px }
+.term .sig { display: block; opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.term .val { display: block; font-size: 11px }
+.term.unused { opacity: .45 }
+.term.forced { border-color: var(--warn) }
+.term input { width: 100%; margin-top: 3px; padding: 1px 4px; font-size: 11px; font-family: var(--mono); background: var(--housing); color: var(--housing-ink); border: 1px solid var(--housing-line); border-radius: 3px }
+.led { width: 9px; height: 9px; border-radius: 50%; background: var(--led-off); display: inline-block; flex: none }
+.led.on { background: var(--on); box-shadow: 0 0 5px var(--on) }
+.led.red.on { background: var(--fault); box-shadow: 0 0 5px var(--fault) }
+.face { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: center; padding: 6px 0 }
+#lcd { box-sizing: content-box; width: 384px; height: 192px; image-rendering: pixelated; background: var(--lcd-bg); border: 6px solid var(--housing-line); border-radius: 4px }
+@media (max-width: 520px) { #lcd { width: 256px; height: 128px } }
+.keys { display: grid; grid-template-columns: repeat(3, 44px); gap: 5px }
+.keys button { background: var(--housing-line); color: var(--housing-ink); border-color: var(--housing-line); padding: 8px 0; font-size: 13px }
+.keys button:hover { border-color: var(--accent) }
+.pageinfo { font-size: 12px; opacity: .8; text-align: center }
+.hint { color: var(--muted); font-size: 12px; margin: 8px 0 0 }
+/* plant */
+svg { display: block; width: 100%; height: auto }
+svg text { font-family: var(--sans); font-size: 13px; fill: var(--ink) }
+svg text.num { font-family: var(--mono); font-size: 14px }
+svg text.small { font-size: 11px; fill: var(--muted) }
+svg .box { fill: var(--panel); stroke: var(--ink); stroke-width: 1.3 }
+svg .pipe { fill: none; stroke: var(--still); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round }
+svg .pipe.flow { stroke: var(--water) }
+svg .pipe.flow.warm { stroke: var(--hot) }
+svg .ref { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 4 3 }
+svg .dev { fill: var(--panel); stroke: var(--ink); stroke-width: 1.5; cursor: pointer }
+svg .dev.on { fill: var(--on) }
+svg .dev.bad { stroke: var(--fault); stroke-width: 3 }
+svg .box.made { fill: var(--on) }
+svg text.small.inv, svg text.inv { fill: var(--accent-ink) }
+svg .box.hot { fill: var(--hot) }
+svg .dev.part { fill: var(--warn) }
+svg .sw { fill: var(--panel); stroke: var(--on); stroke-width: 1.5; cursor: pointer }
+svg .sw.open { stroke: var(--fault); fill: var(--fault) }
+svg .sw.open + text { fill: var(--accent-ink) }
+svg g[role=button]:focus-visible { outline: 2px solid var(--accent) }
+.load { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 12px }
+.load label { font-weight: 500 }
+.load input { flex: 1 1 180px; min-width: 0; accent-color: var(--accent) }
+.toggles { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px }
+.readouts { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 8px; margin-top: 12px }
+.readouts div { border-top: 2px solid var(--line); padding-top: 4px }
+.readouts span { display: block; font-size: 11px; color: var(--muted) }
+.readouts b { font-family: var(--mono); font-weight: 500; font-size: 16px }
+/* settings, tables */
+details { border-top: 1px solid var(--line); padding: 8px 0 }
+summary { cursor: pointer; font-weight: 500 }
+.form { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 6px 16px; margin-top: 8px }
+.form .wide-row { grid-column: 1 / -1; margin: 8px 0 0 }
+#wiringform { grid-template-columns: minmax(0, 1fr) }
+#wiringform label select { flex: 0 1 58%; min-width: 0; max-width: 58% }
+#wiringform label span { min-width: 0 }
+.form label { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px }
+.form label span i { color: var(--muted); font-style: normal }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px }
+.scroll { overflow-x: auto; max-height: 360px; overflow-y: auto }
+table { border-collapse: collapse; width: 100%; font-size: 12px }
+th { text-align: left; font-weight: 600; color: var(--muted); padding: 4px 8px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--panel) }
+td { padding: 3px 8px; border-bottom: 1px solid var(--line); vertical-align: top }
+td.d { color: var(--muted); min-width: 16em }
+td.v { white-space: nowrap }
+.chips { display: flex; flex-wrap: wrap; gap: 6px }
+.chip { border: 1px solid var(--fault); color: var(--fault); border-radius: 12px; padding: 2px 10px; font-size: 12px; font-family: var(--mono) }
+.ok { color: var(--on) }
+.tp-wrap { position: relative; width: 100%; max-width: 800px; aspect-ratio: 800 / 480; margin: 0 auto; border: 10px solid var(--housing); border-radius: 6px; box-sizing: content-box; background: var(--tp-bg) }
+@media (max-width: 900px) { .tp-wrap { border-width: 5px } }
+#tp { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: manipulation; cursor: pointer }
+#tp-entry { position: absolute; width: auto; font: 500 16px var(--mono); text-align: center; border: 2px solid var(--accent); border-radius: 0; background: var(--tp-bg); color: var(--tp-ink); padding: 0 }
+canvas.trend { width: 100%; height: 150px; display: block }
+#trend-t { height: 196px }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); margin: 4px 0 10px }
+.legend b { font-weight: 500; color: var(--ink) }
+.legend i.dash { background: repeating-linear-gradient(90deg, var(--muted) 0 5px, transparent 5px 8px) }
+.legend i.dot { background: repeating-linear-gradient(90deg, var(--muted) 0 2px, transparent 2px 5px) }
+.legend i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 5px }
+.legend i.bar { height: 8px }
+ul.notes { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 12px }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+</style>
+
+<div class="bar">
+  <div><h1 id="title">Controller simulator</h1><div class="sub" id="subtitle"></div></div>
+  <div class="grow"></div>
+  <div class="ctl">
+    <button id="run" class="primary">Pause</button>
+    <span class="ctl" role="group" aria-label="Speed">
+      <button data-speed="1" aria-pressed="true">1×</button><button data-speed="10" aria-pressed="false">10×</button><button data-speed="60" aria-pressed="false">60×</button>
+    </span>
+    <button id="power">Power cycle</button>
+    <button id="restart">Restart</button>
+    <span class="mono" id="clock">0:00:00</span>
+  </div>
+</div>
+
+<div class="panel cfg" id="prjbar">
+  <div class="ctl" id="prj-pick" hidden><label for="project">Project</label><select id="project"></select></div>
+  <div class="ctl"><button id="prj-open" class="primary" hidden>Open project…</button><button id="prj-save" hidden>Save project</button></div>
+  <div class="ctl prj-field"><label for="prj-file">File name</label><input type="text" id="prj-file" autocomplete="off" spellcheck="false"></div>
+  <div class="ctl prj-field"><label for="prj-name">Project name</label><input type="text" id="prj-name" autocomplete="off" spellcheck="false"></div>
+  <div class="ctl prj-field"><label for="prj-ctl">Controller</label><select id="prj-ctl"></select></div>
+  <div class="sub" id="prj-note" role="status"></div>
+</div>
+<div class="panel cfg" id="cfgbar" hidden>
+  <div class="ctl"><label for="cfg-list">Configuration</label><select id="cfg-list"></select></div>
+  <div class="ctl"><label for="cfg-name">Name</label><input type="text" id="cfg-name" autocomplete="off">
+    <button id="cfg-keep">Keep in project</button><button id="cfg-remove">Remove</button></div>
+  <div class="ctl"><button id="cfg-open">Open configuration…</button><button id="cfg-save">Save configuration…</button></div>
+  <div class="sub" id="cfg-note" role="status"></div>
+</div>
+<div class="panel" id="welcome" hidden>
+  <h2>Open a UNI-PRO 3 project to start</h2>
+  <p>Choose a <span class="mono">.ucjp</span> file from this computer. The page reads it here, in the browser: the file is not sent anywhere. It runs the project's own algorithms against a simulated plant, with the controller's display, keys, terminals and Modbus map.</p>
+  <p>The first project takes a little longer while the part of the page that reads project files starts up.</p>
+  <div class="ctl"><button class="primary" id="welcome-open">Open project…</button><button id="welcome-sample" hidden>Try the sample project</button></div>
+</div>
+
+<div class="grid" id="main" hidden>
+  <section class="panel">
+    <h2>Controller</h2>
+    <div class="plc">
+      <div><div class="strip-label">Digital inputs (click to force)</div><div class="strip" id="di"></div></div>
+      <div><div class="strip-label">Analogue inputs (type a value to force, clear to release)</div><div class="strip" id="ai"></div></div>
+      <div class="face">
+        <canvas id="lcd" width="128" height="64" aria-label="Controller display"></canvas>
+        <div>
+          <div class="keys">
+            <button data-key="esc" aria-label="Escape">Esc</button><button data-key="up" aria-label="Up">▲</button><button data-key="enter" aria-label="Enter">OK</button>
+            <button data-key="left" aria-label="Previous page">◀</button><button data-key="down" aria-label="Down">▼</button><button data-key="right" aria-label="Next page">▶</button>
+          </div>
+          <div class="pageinfo" id="pageinfo"></div>
+        </div>
+      </div>
+      <div><div class="strip-label">Digital outputs</div><div class="strip" id="do"></div></div>
+      <div><div class="strip-label">Analogue outputs</div><div class="strip" id="ao"></div></div>
+    </div>
+    <p class="hint">◀ ▶ change page. ▲ ▼ move between fields, OK starts and confirms an edit, Esc cancels. Keys also work from the keyboard (arrows, Enter, Esc) when the display is focused.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Plant</h2>
+    <svg id="plant" viewBox="10 26 700 272" role="img" aria-label="Water loop and refrigerant circuits">
+      <path id="p-supply" class="pipe" d="M350 60 H75 V110"/>
+      <path id="p-return" class="pipe" d="M75 200 V250 H95 M245 250 H350"/>
+      <path id="p-b1" class="pipe" d="M95 250 V268 H245 V250"/>
+      <g id="branch2">
+        <path id="p-b2" class="pipe" d="M95 250 V232 H245 V250"/>
+        <g id="g-pump2" role="button" tabindex="0" aria-label="Pump 2: click to fail"><circle class="dev" cx="128" cy="232" r="12"/></g><text x="128" y="236" text-anchor="middle" class="small" id="l-p2" pointer-events="none">P2</text>
+        <g id="g-valve2" role="button" tabindex="0" aria-label="Ball valve 2: click to jam"><polygon class="dev" points="162,224 162,240 186,224 186,240"/></g><text x="174" y="219" text-anchor="middle" class="small" id="t-v2">0%</text>
+        <g id="fs2"><rect class="box" x="204" y="223" width="28" height="18" rx="3"/><text x="218" y="236" text-anchor="middle" class="small" id="l-fs2">FS2</text></g>
+      </g>
+      <rect class="box" id="tank" x="20" y="110" width="110" height="90" rx="4"/>
+      <text x="75" y="130" text-anchor="middle" id="l-tank">Process + tank</text>
+      <text x="75" y="152" text-anchor="middle" class="num" id="t-load">20 kW</text>
+      <text x="75" y="172" text-anchor="middle" class="num" id="t-tank">20.0 °C</text>
+      <text x="75" y="191" text-anchor="middle" class="small" id="l-tank2">load, loop water</text>
+      <g id="g-pump1" role="button" tabindex="0" aria-label="Pump 1: click to fail"><circle class="dev" cx="128" cy="268" r="12"/></g><text x="128" y="272" text-anchor="middle" class="small" id="l-p1" pointer-events="none">P1</text>
+      <g id="g-valve1" role="button" tabindex="0" aria-label="Ball valve 1: click to jam"><polygon class="dev" points="162,260 162,276 186,260 186,276"/></g><text x="174" y="292" text-anchor="middle" class="small" id="t-v1">0%</text>
+      <g id="fs1"><rect class="box" x="204" y="259" width="28" height="18" rx="3"/><text x="218" y="272" text-anchor="middle" class="small" id="l-fs1">FS1</text></g>
+      <g id="fs-shared"><rect class="box" x="254" y="240" width="30" height="20" rx="3"/><text x="269" y="254" text-anchor="middle" class="small" id="l-fs0">FS</text></g>
+      <rect class="box" x="330" y="45" width="40" height="220" rx="4"/>
+      <text x="350" y="160" text-anchor="middle" transform="rotate(-90 350 160)">Evaporator</text>
+      <circle cx="230" cy="60" r="5" fill="var(--accent)"/><text x="230" y="46" text-anchor="middle" class="num" id="t-supply">–</text><text x="230" y="80" text-anchor="middle" class="small">supply NTC</text>
+      <circle cx="308" cy="250" r="5" fill="var(--accent)"/><text x="306" y="232" text-anchor="middle" class="num" id="t-return">–</text><text x="326" y="272" text-anchor="end" class="small">return NTC</text>
+      <g id="circ1">
+        <path class="ref" d="M370 80 H450 M484 80 H560 M640 80 H690 V130 H370"/>
+        <g id="g-comp1" role="button" tabindex="0" aria-label="Compressor 1: click to fail its feedback"><circle class="dev" cx="467" cy="80" r="17"/></g><text x="467" y="84" text-anchor="middle" pointer-events="none">C1</text>
+        <rect class="box" x="560" y="58" width="80" height="44" rx="4"/><text x="600" y="76" text-anchor="middle">Condenser</text><text x="600" y="93" text-anchor="middle" class="num" id="t-fan1">fan 0%</text>
+        <text x="522" y="70" text-anchor="middle" class="num" id="t-p1">–</text><text x="522" y="100" text-anchor="middle" class="small">kPa</text>
+        <g id="g-hp1" role="button" tabindex="0" aria-label="HP switch circuit 1"><rect class="sw" x="400" y="118" width="36" height="22" rx="11"/><text x="418" y="133" text-anchor="middle" pointer-events="none">HP</text></g>
+        <g id="g-lp1" role="button" tabindex="0" aria-label="LP switch circuit 1"><rect class="sw" x="445" y="118" width="36" height="22" rx="11"/><text x="463" y="133" text-anchor="middle" pointer-events="none">LP</text></g>
+        <text x="600" y="50" text-anchor="middle" class="small">circuit 1</text>
+      </g>
+      <g id="circ2">
+        <path class="ref" d="M370 190 H450 M484 190 H560 M640 190 H690 V240 H370"/>
+        <g id="g-comp2" role="button" tabindex="0" aria-label="Compressor 2: click to fail its feedback"><circle class="dev" cx="467" cy="190" r="17"/></g><text x="467" y="194" text-anchor="middle" pointer-events="none">C2</text>
+        <rect class="box" x="560" y="168" width="80" height="44" rx="4"/><text x="600" y="186" text-anchor="middle">Condenser</text><text x="600" y="203" text-anchor="middle" class="num" id="t-fan2">fan 0%</text>
+        <text x="522" y="180" text-anchor="middle" class="num" id="t-p2">–</text><text x="522" y="210" text-anchor="middle" class="small">kPa</text>
+        <g id="g-hp2" role="button" tabindex="0" aria-label="HP switch circuit 2"><rect class="sw" x="400" y="228" width="36" height="22" rx="11"/><text x="418" y="243" text-anchor="middle" pointer-events="none">HP</text></g>
+        <g id="g-lp2" role="button" tabindex="0" aria-label="LP switch circuit 2"><rect class="sw" x="445" y="228" width="36" height="22" rx="11"/><text x="463" y="243" text-anchor="middle" pointer-events="none">LP</text></g>
+        <text x="600" y="160" text-anchor="middle" class="small">circuit 2</text>
+      </g>
+    </svg>
+    <div class="load">
+      <label for="load">Heat load on the water loop</label>
+      <input type="range" id="load" min="0" max="200" step="1">
+      <span class="mono" id="loadval"></span>
+    </div>
+    <div class="load" id="layoutbar">
+      <label for="lay-circuits">Circuits</label>
+      <select id="lay-circuits"><option value="1">1 circuit</option><option value="2">2 circuits</option></select>
+      <label for="lay-pumps">Pumps</label>
+      <select id="lay-pumps"><option value="1">1 pump</option><option value="2">2 pumps</option></select>
+      <label for="lay-fs">Flow switches</label>
+      <select id="lay-fs"><option value="0">one shared</option><option value="1">one per pump</option></select>
+    </div>
+    <div class="toggles" id="toggles"></div>
+    <div class="readouts" id="readouts"></div>
+    <p class="hint">Drag the heat load to change what the chiller has to remove. Click a pump, a compressor or a pressure switch to fail it, or a ball valve to jam it; click again to restore. Each pump output also drives its ball valve, which takes the travel time in Plant settings to open or close. The plant numbers are generic placeholders; change them below. Circuits, pumps, flow switches and the fitted devices are the machine's physical configuration: the devices listed under Wiring follow from them.</p>
+    <details id="devices-settings"><summary>Fitted devices</summary><div class="checks" id="optionsform"></div></details>
+    <details id="plant-settings"><summary>Plant settings</summary><div class="form" id="plantform"></div></details>
+    <details id="wiring-settings"><summary>Wiring: what feeds each input</summary><div class="form" id="wiringform"></div></details>
+    <details id="links-settings"><summary>Program links: the program's own variables that go with this machine</summary><div class="form" id="linksform"></div><datalist id="varnames"></datalist></details>
+  </section>
+
+  <section class="panel wide" id="tp-section" hidden>
+    <h2 id="tp-title">Touch panel</h2>
+    <div class="ctl" style="margin-bottom:10px"><button id="tp-open" hidden>Open panel project…</button><span class="sub" id="tp-note" role="status"></span></div>
+    <div id="tp-body" hidden>
+    <div class="tp-wrap" id="tp-wrap">
+      <canvas id="tp" width="1600" height="960" aria-label="Touch panel screen"></canvas>
+      <input type="number" step="any" id="tp-entry" hidden aria-label="Value to send to the controller">
+    </div>
+    <div class="load"><label for="tp-scale">Panel text size</label><input type="range" id="tp-scale" min="0.6" max="1.4" step="0.05" value="1"><span class="mono" id="tp-scale-val">100%</span></div>
+    <p class="hint" id="tp-caption"></p>
+    <p class="hint">Screens, positions, texts and Modbus addresses come from the panel's own project file. Modelled, not taken from it: how large the file's font sizes come out (adjust it above to match your panel), numeric entry (a box here, a pop-up keypad on the panel), option lists (a touch steps to the next entry; the panel opens a list), momentary buttons, and input registers (3x) reading the same table as holding registers (4x).</p>
+    </div>
+  </section>
+
+  <section class="panel wide">
+    <h2>Trends (last 15 simulated minutes)</h2>
+    <h3>Water temperature, °C</h3>
+    <canvas class="trend" id="trend-t"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>supply</span><span><i style="background:var(--warn)"></i>return</span><span class="lg-sp"><i style="background:var(--muted)"></i>setpoint <b class="mono" id="lg-sp"></b></span><span class="lg-hy"><i class="dash"></i>setpoint + hysteresis <b class="mono" id="lg-h1"></b></span><span class="lg-hy"><i class="dot"></i>setpoint + 2 × hysteresis <b class="mono" id="lg-h2"></b></span>
+      <span><i class="bar" style="background:var(--on)"></i>pump running</span><span><i class="bar" style="background:var(--accent)"></i>compressor 1 running</span><span id="lg-c2"><i class="bar" style="background:var(--warn)"></i>compressor 2 running</span></div>
+    <h3>Condensing pressure, kPa</h3>
+    <canvas class="trend" id="trend-p"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>circuit 1</span><span><i style="background:var(--warn)"></i>circuit 2</span><span><i style="background:var(--fault)"></i>HP trip</span></div>
+  </section>
+
+  <section class="panel wide">
+    <div class="tabs" role="tablist">
+      <button data-tab="alarms" aria-pressed="true">Alarms</button><button data-tab="modbus" aria-pressed="false">Modbus</button>
+      <button data-tab="vars" aria-pressed="false">Variables</button><button data-tab="notes" aria-pressed="false">Notes</button>
+    </div>
+    <div id="tab-alarms"><div class="chips" id="alarms"></div></div>
+    <div id="tab-modbus" hidden><div class="scroll"><table id="mbtable"></table></div></div>
+    <div id="tab-vars" hidden>
+      <div class="ctl" style="margin-bottom:8px"><label for="varq">Find</label><input type="search" id="varq" style="width:16em" placeholder="name, e.g. Alarm or SP_"><span class="sub" id="varcount"></span></div>
+      <div class="scroll"><table id="vartable"></table></div>
+    </div>
+    <div id="tab-notes" hidden>
+      <p style="margin:0">This page runs the project's own algorithm code, translated from C to JavaScript. Not taken from the project, so modelled:</p>
+      <ul class="notes">
+        <li>Execution order of the blocks (reconstructed from data flow; can shift a signal by one 100 ms cycle).</li>
+        <li>Timer blocks, the probe-fault limits, the keypad behaviour and the display's letter shapes (a generic dot-matrix font, not EVCO's).</li>
+        <li>The plant: a lumped water loop and first-order condensing pressure.</li>
+      </ul>
+      <p style="margin:10px 0 0" id="problems-title"></p><ul class="notes" id="problems"></ul>
+    </div>
+  </section>
+</div>
+
+<script>
+const D = /*__SIM_DATA__*/null;
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const SIZE = { 1: 1, 2: 1, 5: 1, 8: 2, 9: 2, 10: 4, 13: 4, 14: 4, 50: 4 };
+const SIGNALS = { run: "remote on/off", phase_ok: "phase relay", flow: "flow switch", comp1_fb: "comp 1 feedback", comp2_fb: "comp 2 feedback",
+  hp_ok_c1: "HP switch C1", lp_ok_c1: "LP switch C1", hp_ok_c2: "HP switch C2", lp_ok_c2: "LP switch C2", comp1: "compressor 1", comp2: "compressor 2",
+  pump: "pump 1", pump2: "pump 2", flow2: "flow switch 2", fan: "fan(s)", fault_lamp: "fault lamp", enable_relay: "enable relay", supply_temp: "supply NTC", return_temp: "return NTC",
+  pressure_c1: "pressure C1", pressure_c2: "pressure C2", txvalve_temp_c1: "TX valve temp", supply_water_press: "supply water press",
+  return_water_press: "return water press", fan_speed_c1: "fan speed C1", fan_speed_c2: "fan speed C2", bypass_valve: "bypass valve" };
+// what can be wired follows from the layout: D.signals rows are [signal, kind, device, point, when]
+function layoutOf(v) {
+  const o = Object.assign({}, D.layout, v || {});
+  o.circuits = Math.min(2, Math.max(1, +o.circuits || 1)); o.pumps = Math.min(2, Math.max(1, +o.pumps || 1));
+  o.compressors_per_circuit = 1; o.flow_switch_per_pump = !!o.flow_switch_per_pump;
+  o.options = D.options.map(x => x[0]).filter(k => (o.options || []).includes(k));
+  return o;
+}
+function presentSignals(lay) {
+  const have = new Set(lay.options);
+  if (lay.circuits > 1) have.add("circuit2");
+  if (lay.pumps > 1) have.add("pump2");
+  if (!lay.flow_switch_per_pump) have.add("shared_flow"); else { have.add("per_pump_flow"); if (lay.pumps > 1) have.add("per_pump_flow2"); }
+  return D.signals.filter(r => r[4] === null || r[4].split("+").every(w => have.has(w)));
+}
+const signalLabel = sig => { const r = D.signals.find(x => x[0] === sig); return r ? `${r[2]}: ${r[3]}` : sig; };
+const PLANT_FIELDS = [["load_kw", "Heat load", "kW"], ["comp_kw", "Capacity per compressor", "kW"], ["water_kg", "Water in loop", "kg"],
+  ["flow_kg_s", "Flow of one pump, valve open", "kg/s"], ["valve_travel_s", "Ball valve travel time", "s"], ["flow_switch_trip", "Flow switch makes at", "× pump flow"], ["tank_temp", "Loop temperature now", "°C"], ["press_idle", "Pressure, compressor off", "kPa"],
+  ["press_run_no_fan", "Pressure running, no fan", "kPa"], ["press_run_full_fan", "Pressure running, full fan", "kPa"],
+  ["press_tau_s", "Pressure time constant", "s"], ["hp_trip", "HP switch opens at", "kPa"], ["hp_reset", "HP switch closes at", "kPa"],
+  ["txvalve_temp", "TX valve temperature", "°C"], ["water_press_supply", "Supply water pressure", "kPa"], ["water_press_return", "Return water pressure", "kPa"]];
+
+// ---------------------------------------------------------------- controller: the project's program, as JavaScript
+const PROGRAMS = [/*__SIM_PROGRAMS__*/];          // the programs of the projects built into this page
+const projects = D.projects;                      // built in, plus the one opened from a file
+projects.forEach((p, k) => { p.make = PROGRAMS[k]; });
+let ex, dv, ptr = [], sysBase = 0;
+// everything below is set by loadProject()
+let P = null, B = [], byName = new Map(), io = { DIn: {}, DOut: {}, AIn: {}, AOut: {} }, coils = {}, regs = {}, pages = new Map(), ALARMS = [];
+let busy = true;          // true while there is no program or one is being swapped in: nothing is drawn or stepped
+const profiles = {};      // controller code -> the project properties that go with that controller, learned from projects seen
+function initProject(p) {
+  if (p.ready) return;
+  p.original = { file: p.file, name: p.name, controller: p.controller };
+  p.configs = p.stored ? clone(p.stored.configurations) : []; p.defaultConfig = p.stored ? p.stored.default : null;
+  p.storedText = JSON.stringify([p.configs, p.defaultConfig]);
+  if (p.ucjp) { p.bytes = Uint8Array.from(atob(p.ucjp), c => c.charCodeAt(0)); delete p.ucjp; }
+  if (p.profile && p.controller) { profiles[p.controller] = p.profile; try { localStorage.setItem("evcosim-profiles", JSON.stringify(profiles)); } catch (e) { /* storage unavailable */ } }
+  p.ready = true;
+}
+async function loadProject(k) {
+  busy = true;
+  P = projects[k]; initProject(P); B = P.blocks; byName = new Map(); io = { DIn: {}, DOut: {}, AIn: {}, AOut: {} }; coils = {}; regs = {};
+  B.forEach((b, i) => { if (!byName.has(b.n)) byName.set(b.n, i);
+    if (b.port) io[b.t][b.port] = i; if (b.list === 0) coils[b.pos] = i; if (b.list === 1) regs[b.pos] = i; });
+  pages = new Map(P.pages.map(p => [p.num, p]));
+  ALARMS = B.map((b, i) => i).filter(i => /alarm|fault/i.test(B[i].n) && B[i].d === 1 && B[i].m === 1 && (B[i].t === "VarVar" || B[i].t === "DOut"));
+  ex = P.make ? P.make() : new Function(P.js)();
+  dv = new DataView(ex.memory.buffer); sysBase = ex.sim_sys_ptr(); ptr = B.map((_, i) => ex.sim_ptr(i));
+  const names = $("varnames"); names.textContent = "";
+  for (const [n, i] of byName) if (B[i].m === 1 && /^Var/.test(B[i].t)) names.append(el("option", { value: n }));
+  showProject();
+  $("problems-title").textContent = P.problems.length ? "Display page checks that need a look in UNI-PRO:" : "";
+  $("problems").textContent = ""; for (const x of P.problems) $("problems").append(el("li", {}, x));
+  tpRefresh();
+}
+const ctl = { cycleMs: 100, timeMs: 0, cycles: 0 };
+function get(i, k = 0) {
+  const b = B[i], p = ptr[i] + k * SIZE[b.d];
+  switch (b.d) { case 8: return dv.getUint16(p, true); case 9: return dv.getInt16(p, true); case 13: case 50: return dv.getUint32(p, true);
+    case 14: return dv.getInt32(p, true); case 10: return dv.getInt16(p, true); default: return dv.getUint8(p); }
+}
+const getErr = i => B[i].d === 10 ? dv.getUint8(ptr[i] + 2) : 0;
+function set(i, v, k = 0, err = 0) {
+  const b = B[i], p = ptr[i] + k * SIZE[b.d]; v = Math.round(v);
+  switch (b.d) { case 8: dv.setUint16(p, v, true); break; case 9: dv.setInt16(p, v, true); break; case 13: case 50: dv.setUint32(p, v >>> 0, true); break;
+    case 14: dv.setInt32(p, v, true); break; case 10: dv.setInt16(p, v, true); dv.setUint8(p + 2, err); break; default: dv.setUint8(p, v); }
+}
+const val = name => get(byName.get(name));
+function powerOn(first) {
+  dv.setUint32(sysBase, ctl.cycleMs, true); ex.sim_reset(first ? 0 : 1); ctl.timeMs = 0; ctl.cycles = 0;
+}
+function cycle() {
+  const before = ctl.timeMs; ctl.timeMs += ctl.cycleMs;
+  dv.setUint8(sysBase + 4, Math.floor(ctl.timeMs / 1000) !== Math.floor(before / 1000) ? 1 : 0);
+  dv.setUint8(sysBase + 5, Math.floor(ctl.timeMs / 60000) !== Math.floor(before / 60000) ? 1 : 0);
+  dv.setUint8(sysBase + 6, ctl.cycles === 0 ? 1 : 0);
+  ex.sim_cycle(); ctl.cycles++;
+}
+
+// ---------------------------------------------------------------- plant and wiring (mirrors plant.py)
+let wiring, plant, simTime = 0;
+const force = { DIn: {}, AIn: {} };
+const clone = o => JSON.parse(JSON.stringify(o));
+let activeTank = 20;     // the loop temperature a restart goes back to
+function currentConfig(name) {
+  const settings = Object.fromEntries(D.plantSettings.map(k => [k, clone(plant[k])])); settings.tank_temp = activeTank;
+  return { format: "evcosim-config", version: 2, name, controller: P.controller, layout: clone(wiring.layout), links: clone(wiring.links), plant: settings,
+    wiring: { di: clone(wiring.di), ai: clone(wiring.ai), do: clone(wiring.do), ao: clone(wiring.ao) } };
+}
+function syncLayout() { plant.circuits = wiring.layout.circuits; plant.pumps = wiring.layout.pumps; plant.separate_flow_switches = wiring.layout.flow_switch_per_pump; }
+const linkName = key => { const l = wiring && wiring.links[key]; return !l ? "" : typeof l === "string" ? l : l.parameter; };
+const linked = key => { const n = linkName(key); return n && byName.has(n) ? byName.get(n) : undefined; };
+const linkEng = key => { const i = linked(key); return i === undefined ? null : get(i) / 10 ** B[i].p; };
+const branchFlow = n => n < plant.pumps && plant.pump_on[n] && !plant.pump_failed[n] ? plant.flow_kg_s * plant.valve[n] : 0;
+const flowRate = () => branchFlow(0) + branchFlow(1);
+const flowSwitch = n => { const made = plant.flow_switch_trip * plant.flow_kg_s; return made > 0 && (plant.separate_flow_switches ? branchFlow(n) : flowRate()) >= made; };
+const coolingKw = () => { const m = flowRate(); if (m <= 0) return 0;
+  const cap = [0, 1].filter(c => c < plant.circuits && plant.comp_on[c]).length * plant.comp_kw;
+  return Math.min(cap, m * 4.186 * Math.max(0, plant.tank_temp - plant.supply_min)); };
+const supplyTemp = () => { const m = flowRate(); return m > 0 ? plant.tank_temp - coolingKw() / (m * 4.186) : plant.tank_temp; };
+const mA = (v, r) => 4 + 16 * (Math.min(Math.max(v, r[0]), r[1]) - r[0]) / (r[1] - r[0]);
+function diSignals() {
+  const s = { run: plant.run_switch, phase_ok: plant.phase_ok, flow: flowSwitch(0), flow2: flowSwitch(1) };
+  for (let n = 0; n < 2; n++) {
+    s[`comp${n + 1}_fb`] = plant.comp_on[n] && !plant.comp_fb_failed[n];
+    s[`hp_ok_c${n + 1}`] = plant.hp_ok[n] && !plant.hp_fault[n]; s[`lp_ok_c${n + 1}`] = !plant.lp_fault[n];
+  }
+  return s;
+}
+function aiSignals() {
+  return { supply_temp: supplyTemp(), return_temp: plant.tank_temp, txvalve_temp_c1: plant.txvalve_temp,
+    pressure_c1: mA(plant.pressure[0], plant.press_range), pressure_c2: mA(plant.pressure[1], plant.press_range),
+    supply_water_press: mA(plant.water_press_supply, plant.water_press_range), return_water_press: mA(plant.water_press_return, plant.water_press_range) };
+}
+function writeInputs() {   // every PLC input reads the one plant output wired to it
+  const ds = diSignals(), as = aiSignals();
+  for (const t in io.DIn) { const sig = wiring.di[t]; set(io.DIn[t], force.DIn[t] !== undefined ? force.DIn[t] : sig && ds[sig] ? 1 : 0); }
+  for (const t in io.AIn) {
+    const i = io.AIn[t], sig = wiring.ai[t], fault = sig === "supply_temp" && plant.supply_probe_fault;
+    const v = force.AIn[t] !== undefined ? force.AIn[t] : sig ? as[sig] : 0;
+    set(i, fault ? 32767 : v * 10 ** B[i].p, 0, fault ? 1 : 0);
+  }
+}
+const out = sig => wiring.do[sig] !== undefined && io.DOut[wiring.do[sig]] !== undefined ? !!get(io.DOut[wiring.do[sig]]) : false;
+function readOutputs() {
+  plant.pump_on[0] = out("pump"); plant.pump_on[1] = plant.pumps > 1 && out("pump2");
+  const fanDo = out("fan");
+  for (let n = 0; n < wiring.layout.circuits; n++) {
+    plant.comp_on[n] = out(`comp${n + 1}`);
+    const t = wiring.ao[`fan_speed_c${n + 1}`], i = io.AOut[t];
+    const speed = i !== undefined ? get(i) / 10 ** B[i].p / 100 : 1;
+    plant.fan[n] = fanDo ? Math.min(1, Math.max(0, speed)) : 0;
+  }
+}
+function plantUpdate(dt) {
+  for (let n = 0; n < 2; n++) if (!plant.valve_stuck[n]) {
+    if (plant.valve_travel_s > 0) { const d = dt / plant.valve_travel_s; plant.valve[n] = plant.pump_on[n] ? Math.min(1, plant.valve[n] + d) : Math.max(0, plant.valve[n] - d); }
+    else plant.valve[n] = plant.pump_on[n] ? 1 : 0;
+  }
+  plant.tank_temp = Math.min(100, plant.tank_temp + (plant.load_kw - coolingKw()) * dt / (plant.water_kg * 4.186));
+  for (let c = 0; c < plant.circuits; c++) {
+    const target = plant.comp_on[c] ? plant.press_run_no_fan + (plant.press_run_full_fan - plant.press_run_no_fan) * plant.fan[c] : plant.press_idle;
+    plant.pressure[c] += (target - plant.pressure[c]) * Math.min(1, dt / plant.press_tau_s);
+    if (plant.pressure[c] >= plant.hp_trip) plant.hp_ok[c] = false; else if (plant.pressure[c] <= plant.hp_reset) plant.hp_ok[c] = true;
+  }
+}
+const hist = [], starts = [[], []], wasOn = [false, false];
+function step() {
+  writeInputs(); cycle(); readOutputs(); plantUpdate(ctl.cycleMs / 1000); simTime += ctl.cycleMs / 1000;
+  for (let n = 0; n < 2; n++) {
+    if (plant.comp_on[n] && !wasOn[n]) starts[n].push(simTime);
+    wasOn[n] = plant.comp_on[n];
+    while (starts[n].length && starts[n][0] < simTime - 3600) starts[n].shift();
+  }
+  if (Math.floor(simTime) !== Math.floor(simTime - ctl.cycleMs / 1000)) {
+    const sp = linkEng("setpoint"), hy = sp === null ? null : linkEng("hysteresis");
+    hist.push([simTime, supplyTemp(), plant.tank_temp, sp, plant.pressure[0], plant.circuits > 1 ? plant.pressure[1] : null,
+      plant.comp_on[0] ? 1 : 0, plant.circuits > 1 && plant.comp_on[1] ? 1 : 0, plant.pump_on[0] || plant.pump_on[1] ? 1 : 0,
+      hy === null ? null : sp + hy, hy === null ? null : sp + 2 * hy]);
+    if (hist.length > 900) hist.shift();
+  }
+}
+function applySettings() {   // the machine's make-up, written into the program's own variables through the links
+  const want = { circuits: wiring.layout.circuits, compressors_per_circuit: wiring.layout.compressors_per_circuit, pumps: wiring.layout.pumps, flow_switch_per_pump: wiring.layout.flow_switch_per_pump ? 1 : 0 };
+  for (const key in want) { const l = wiring.links[key], i = linked(key); if (i !== undefined) set(i, want[key] + (typeof l === "string" ? 0 : +l.offset || 0)); }
+}
+function upgradeConfig(c) {   // version 1 had a machine name's settings instead of a layout, and no links
+  if (c.version !== 1) return c;
+  const pl = Object.assign({}, c.plant || {}), lay = { circuits: (c.machine || {}).circuits || 1, pumps: pl.pumps || 1, flow_switch_per_pump: !!pl.separate_flow_switches };
+  delete pl.pumps; delete pl.separate_flow_switches;
+  return { format: c.format, version: 2, name: c.name || "", controller: c.controller, layout: lay, links: {}, plant: pl, wiring: c.wiring || {} };
+}
+const blankConfig = () => ({ format: "evcosim-config", version: 2, name: "", layout: layoutOf(), links: {}, plant: {}, wiring: {} });
+async function applyConfig(cfg) {
+  if (!cfg || cfg.format !== "evcosim-config" || ![1, 2].includes(cfg.version)) { note("That is not a simulator configuration."); return false; }
+  cfg = upgradeConfig(cfg); note("");
+  const w = cfg.wiring || {};
+  wiring = { name: cfg.name || "", layout: layoutOf(cfg.layout), links: clone(cfg.links || {}), di: clone(w.di || {}), ai: clone(w.ai || {}), do: clone(w.do || {}), ao: clone(w.ao || {}) };
+  plant = clone(D.plant); for (const k of D.plantSettings) if (cfg.plant && cfg.plant[k] !== undefined) plant[k] = clone(cfg.plant[k]);
+  syncLayout(); activeTank = plant.tank_temp; simTime = 0; force.DIn = {}; force.AIn = {};
+  powerOn(true); applySettings();
+  hist.length = 0; starts[0].length = starts[1].length = 0; wasOn[0] = wasOn[1] = false; hmi.home(); if (TP) tp.screen = TP.start;
+  buildStatic(); $("cfg-name").value = wiring.name; fillConfigList(wiring.name);
+  busy = false;
+  if (cfg.controller && cfg.controller !== P.controller) note(`"${wiring.name}" was made for controller ${cfg.controller}; this project is for ${P.controller}, so check the wiring.`);
+  return true;
+}
+function layoutChanged() { syncLayout(); applySettings(); buildStatic(); modified(); }
+function modified() { if (P.configs.some(c => c.name === $("cfg-name").value.trim())) note("Changed since it was kept. Keep in project stores it again."); }
+
+// ---------------------------------------------------------------- display
+const hmi = { num: 1, focus: null, editing: false, draft: 0,
+  get page() { return pages.get(this.num); },
+  get fields() { return this.page ? this.page.widgets.filter(w => w.ed && w.fi > 0).sort((a, b) => a.fi - b.fi) : []; },
+  goto(n) { if (pages.has(n)) { this.num = n; this.focus = null; this.editing = false; } },
+  home() { this.num = pages.has(1) ? 1 : pages.size ? Math.min(...pages.keys()) : 0; this.focus = null; this.editing = false; },
+  limits(w) { return w.k === "combo" ? [Math.round(w.min), Math.round(w.max)] : w.ty === 50 ? [0, 4294967295] : [Math.round(w.min * 10 ** w.dec), Math.round(w.max * 10 ** w.dec)]; },
+  press(key) {
+    if (!this.page) return;
+    const f = this.fields;
+    if (this.editing) {
+      const w = f[this.focus], [lo, hi] = this.limits(w);
+      if (key === "up" || key === "down") this.draft = Math.min(hi, Math.max(lo, this.draft + (key === "up" ? 1 : -1)));
+      else if (key === "enter") { set(w.ent, this.draft); this.editing = false; }
+      else if (key === "esc") this.editing = false;
+    } else if (key === "right") this.goto(this.page.next);
+    else if (key === "left") this.goto(this.page.prev);
+    else if ((key === "up" || key === "down") && f.length) this.focus = this.focus === null ? 0 : (this.focus + (key === "down" ? 1 : f.length - 1)) % f.length;
+    else if (key === "enter" && f.length) { this.focus = this.focus || 0; if (f[this.focus].ent >= 0) { this.draft = get(f[this.focus].ent); this.editing = true; } }
+    else if (key === "esc") this.goto(this.page.home);
+  } };
+function widgetText(w, raw) {
+  if (w.k === "text") return w.label;
+  if (w.ent < 0) return "?";
+  if (raw === undefined) { if (getErr(w.ent)) return "Err"; raw = get(w.ent); }
+  if (w.k === "combo") return Object.keys(w.opts).length ? (w.opts[raw] || "") : "";
+  if (w.ty === 50) return [24, 16, 8, 0].map(s => (raw >>> s) & 255).join(".");
+  return (raw / 10 ** w.dec).toFixed(w.dec);
+}
+const lcd = $("lcd"), lctx = lcd.getContext("2d"), px = new Uint8Array(128 * 64);
+const F = D.fonts;
+const glyph = (s, ch) => F[s][ch] || (P && P.glyphs && P.glyphs[s] && P.glyphs[s][ch]) || F[s]["?"];
+const textWidth = (t, s) => t ? [...t].reduce((a, ch) => a + glyph(s, ch)[0], 0) - s : 0;
+function plot(x, y, v) { if (x >= 0 && x < 128 && y >= 0 && y < 64) px[y * 128 + x] = v; }
+function drawText(t, x, y, s, v) {
+  for (const ch of t) { const g = glyph(s, ch); g[1].forEach((bits, r) => { for (let c = 0; bits; c++, bits >>>= 1) if (bits & 1) plot(x + c, y + r, v); }); x += g[0]; }
+}
+function renderLcd() {
+  px.fill(0);
+  const f = hmi.fields, focused = hmi.focus !== null ? f[hmi.focus] : null;
+  for (const w of hmi.page ? hmi.page.widgets : []) {
+    const iconKeys = Object.keys(w.icons);
+    if (w.k === "combo" && iconKeys.length && !Object.keys(w.opts).length) {
+      const ic = w.ent >= 0 ? w.icons[get(w.ent)] : null;
+      if (ic) { const [iw, ih, hex] = ic, stride = (iw + 7) >> 3;
+        for (let y = 0; y < ih; y++) for (let x = 0; x < iw; x++) if (parseInt(hex.substr((y * stride + (x >> 3)) * 2, 2), 16) >> (7 - x % 8) & 1) plot(w.l + x, w.t + y, 1); }
+      continue;
+    }
+    const editing = hmi.editing && w === focused;
+    const text = widgetText(w, editing ? hmi.draft : undefined);
+    const inverse = w.inv || (w === focused && (!editing || Math.floor(performance.now() / 400) % 2 === 0));
+    if (inverse && w.w) for (let y = w.t; y < w.t + (w.px === 1 ? 8 : w.h); y++) for (let x = w.l; x < w.l + w.w; x++) plot(x, y, 1);
+    if (!text) continue;
+    const tw = textWidth(text, w.px);
+    const x = w.al === 0 ? w.l : w.al === 1 ? w.l + Math.floor((w.w - tw) / 2) : w.l + w.w - tw;
+    drawText(text, Math.max(0, x), w.t, w.px, inverse ? 0 : 1);
+  }
+  const cs = getComputedStyle(document.documentElement), img = lctx.createImageData(128, 64);
+  const rgb = v => { lctx.fillStyle = cs.getPropertyValue(v).trim(); lctx.fillRect(0, 0, 1, 1); return lctx.getImageData(0, 0, 1, 1).data; };
+  const bg = rgb("--lcd-bg"), fg = rgb("--lcd-fg");
+  for (let i = 0; i < px.length; i++) { const c = px[i] ? fg : bg; img.data.set([c[0], c[1], c[2], 255], i * 4); }
+  lctx.putImageData(img, 0, 0);
+  $("pageinfo").textContent = hmi.page ? `Page ${hmi.num}: ${hmi.page.name}` + (hmi.editing ? " (editing)" : "") : "This project has no display pages";
+}
+
+// ---------------------------------------------------------------- panels
+const inv = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [v, k]));
+function buildStrip(id, type, map) {
+  const host = $(id), sig = {}, lamp = type === "DOut" ? map.fault_lamp : undefined; host.textContent = "";   // sig: terminal -> label
+  if (type === "DIn" || type === "AIn") for (const [t, name] of Object.entries(map)) sig[t] = SIGNALS[name] || name;
+  else for (const [name, t] of Object.entries(map)) if (t !== undefined && t !== null && t !== "") sig[t] = (sig[t] ? sig[t] + " + " : "") + (SIGNALS[name] || name);
+  const fitted = P.hardware[{ DIn: "di", DOut: "do", AIn: "ai", AOut: "ao" }[type]] || 0, count = Math.max(fitted, ...Object.keys(io[type]).map(Number));
+  for (let t = 1; t <= count; t++) {
+    const i = io[type][t], tag = { DIn: "DI", DOut: "DO", AIn: "AI", AOut: "AO" }[type] + t;
+    if (i === undefined) { host.append(el("div", { className: "term free", title: "The program does not use this terminal" }, el("b", {}, tag), el("span", { className: "sig" }, "not in program"))); continue; }
+    const clickable = type === "DIn";
+    const e = el(clickable ? "button" : "div", { className: "term" + (sig[t] ? "" : " unused") + (t > fitted ? " absent" : ""), title: (t > fitted ? "This controller has no such terminal.\n" : "") + B[i].n + (B[i].desc ? "\n" + B[i].desc : "") });
+    e.dataset.type = type; e.dataset.t = t;
+    const head = el("b", {}, tag);
+    if (type === "DIn" || type === "DOut") head.prepend(el("span", { className: "led" + (lamp !== undefined && +lamp === t ? " red" : "") }));
+    e.append(head, el("span", { className: "sig" }, sig[t] || "not wired"));
+    if (type === "AIn" || type === "AOut") e.append(el("span", { className: "val" }, "–"));
+    if (type === "AIn") {
+      const unit = B[i].um === "degC" || /Temp/.test(B[i].n) ? "°C" : "mA";
+      const inp = el("input", { type: "number", step: "any", id: "ai-force-" + t, placeholder: "force " + unit, title: "Type a value to force this input; clear it to follow the plant again" });
+      inp.setAttribute("aria-label", `Force ${tag} in ${unit}`);
+      inp.oninput = () => { const v = parseFloat(inp.value); if (inp.value === "" || !Number.isFinite(v)) delete force.AIn[t]; else force.AIn[t] = v; };
+      e.append(inp);
+    }
+    if (clickable) e.onclick = () => { const f = force.DIn[t]; if (f === undefined) force.DIn[t] = 1; else if (f === 1) force.DIn[t] = 0; else delete force.DIn[t]; };
+    host.append(e);
+  }
+}
+function buildStatic() {
+  buildStrip("di", "DIn", wiring.di); buildStrip("ai", "AIn", wiring.ai); buildStrip("do", "DOut", wiring.do); buildStrip("ao", "AOut", wiring.ao);
+  $("circ2").style.display = wiring.layout.circuits > 1 ? "" : "none";
+  const tg = $("toggles"); tg.textContent = "";
+  for (const [key, label, onMeansOk] of [["run_switch", "Remote on/off", true], ["phase_ok", "Phase relay OK", true], ["supply_probe_fault", "Supply probe fault", false]]) {
+    const b = el("button", { id: "tg-" + key }, label); b.onclick = () => { plant[key] = !plant[key]; }; b.dataset.key = key; b.dataset.ok = onMeansOk; tg.append(b);
+  }
+  $("load").value = plant.load_kw; $("lay-circuits").value = wiring.layout.circuits; $("lay-pumps").value = wiring.layout.pumps; $("lay-fs").value = wiring.layout.flow_switch_per_pump ? "1" : "0";
+  const of = $("optionsform"); of.textContent = "";
+  for (const [key, label] of D.options) {
+    const box = el("input", { type: "checkbox", id: "opt-" + key, checked: wiring.layout.options.includes(key) });
+    box.onchange = () => { wiring.layout.options = D.options.map(o => o[0]).filter(k => k === key ? box.checked : wiring.layout.options.includes(k)); layoutChanged(); };
+    of.append(el("label", { htmlFor: "opt-" + key }, box, label));
+  }
+  const pf = $("plantform"); pf.textContent = "";
+  for (const [key, label, unit] of PLANT_FIELDS) {
+    const inp = el("input", { type: "number", id: "pl-" + key, value: plant[key], step: "any" });
+    inp.onchange = () => { const v = parseFloat(inp.value); if (Number.isFinite(v)) { plant[key] = v; if (key === "load_kw") $("load").value = v; if (key === "tank_temp") activeTank = v; } };
+    pf.append(el("label", { htmlFor: "pl-" + key }, el("span", {}, label + " ", el("i", {}, unit)), inp));
+  }
+  const wf = $("wiringform"); wf.textContent = "";
+  const row = (id, label, title, options, value, onchange) => {
+    const sel = el("select", { id });
+    sel.append(el("option", { value: "" }, "not wired"));
+    for (const [v, text] of options) sel.append(el("option", { value: v }, text));
+    sel.value = value === undefined || value === null ? "" : String(value);
+    if (sel.value !== String(value ?? "")) sel.value = "";
+    sel.onchange = () => { onchange(sel.value); modified(); };
+    wf.append(el("label", { htmlFor: id, title: title || "" }, el("span", {}, label), sel));
+  };
+  const head = text => wf.append(el("h3", { className: "wide-row" }, text));
+  const terms = type => Object.keys(io[type]).map(Number).sort((a, b) => a - b);
+  const present = presentSignals(wiring.layout);
+  const sources = (kind, current) => { const list = present.filter(r => r[1] === kind).map(r => [r[0], `${r[2]}: ${r[3]}`]);
+    if (current && !list.some(o => o[0] === current)) list.push([current, signalLabel(current) + " (not in this layout)"]); return list; };
+  head("PLC digital inputs: what is wired to each");
+  for (const t of terms("DIn")) row(`wr-di-${t}`, `PLC, DI${t} (${B[io.DIn[t]].n})`, B[io.DIn[t]].desc, sources("di", wiring.di[t]), wiring.di[t],
+    v => { if (v) wiring.di[t] = v; else delete wiring.di[t]; buildStrip("di", "DIn", wiring.di); });
+  head("PLC analogue inputs: what is wired to each");
+  for (const t of terms("AIn")) row(`wr-ai-${t}`, `PLC, AI${t} (${B[io.AIn[t]].n})`, B[io.AIn[t]].desc, sources("ai", wiring.ai[t]), wiring.ai[t],
+    v => { if (v) wiring.ai[t] = v; else delete wiring.ai[t]; buildStrip("ai", "AIn", wiring.ai); });
+  head("Plant inputs: which PLC output drives each");
+  const dos = terms("DOut").map(t => [t, `PLC, DO${t} (${B[io.DOut[t]].n})`]), aos = terms("AOut").map(t => [t, `PLC, AO${t} (${B[io.AOut[t]].n})`]);
+  for (const [name, kind, device, point] of present) {
+    if (kind === "do") row(`wr-do-${name}`, `${device}, ${point}`, "", dos, io.DOut[wiring.do[name]] !== undefined ? wiring.do[name] : "",
+      v => { if (v) wiring.do[name] = +v; else delete wiring.do[name]; buildStrip("do", "DOut", wiring.do); });
+    if (kind === "ao") row(`wr-ao-${name}`, `${device}, ${point}`, "", aos, io.AOut[wiring.ao[name]] !== undefined ? wiring.ao[name] : "",
+      v => { if (v) wiring.ao[name] = +v; else delete wiring.ao[name]; buildStrip("ao", "AOut", wiring.ao); });
+  }
+  const lf = $("linksform"); lf.textContent = "";
+  for (const [key, label, written] of [["circuits", "Number of circuits is written to", true], ["compressors_per_circuit", "Compressors per circuit is written to", true],
+      ["pumps", "Number of pumps is written to", true], ["flow_switch_per_pump", "Flow switch per pump (0 or 1) is written to", true],
+      ["setpoint", "Water setpoint, for the trend, is read from", false], ["hysteresis", "Its hysteresis is read from", false]]) {
+    const cur = wiring.links[key], inp = el("input", { type: "text", id: "lk-" + key, value: linkName(key), placeholder: "not linked", autocomplete: "off", spellcheck: false });
+    inp.setAttribute("list", "varnames");
+    const off = el("select", { id: "lko-" + key, title: "What is written for a count of one" }, el("option", { value: "0" }, "the number itself"), el("option", { value: "-1" }, "the number minus 1"));
+    off.value = cur && typeof cur !== "string" && +cur.offset === -1 ? "-1" : "0"; off.setAttribute("aria-label", label + ": value");
+    const upd = () => { const n = inp.value.trim();
+      if (!n) delete wiring.links[key]; else wiring.links[key] = written && off.value === "-1" ? { parameter: n, offset: -1 } : n;
+      inp.style.borderColor = n && !byName.has(n) ? "var(--fault)" : ""; if (written) applySettings(); modified(); };
+    inp.onchange = upd; off.onchange = upd; inp.style.borderColor = inp.value && !byName.has(inp.value) ? "var(--fault)" : "";
+    lf.append(el("label", { htmlFor: "lk-" + key }, el("span", {}, label), inp, written ? off : ""));
+  }
+  buildModbus(); buildVars();
+}
+function updateStrips() {
+  for (const e of document.querySelectorAll(".term:not(.free)")) {
+    const type = e.dataset.type, t = e.dataset.t, i = io[type][t], b = B[i];
+    if (type === "DIn" || type === "DOut") { e.querySelector(".led").classList.toggle("on", !!get(i)); if (type === "DIn") e.classList.toggle("forced", force.DIn[t] !== undefined); }
+    else if (type === "AIn") e.classList.toggle("forced", force.AIn[t] !== undefined);
+    if (type === "DIn" || type === "DOut") continue;
+    {
+      const v = get(i) / 10 ** b.p; e.querySelector(".val").textContent = getErr(i) ? "fault" : v.toFixed(b.p) + (type === "AOut" ? " %" : b.um === "degC" || /Temp/.test(b.n) ? " °C" : " mA"); }
+  }
+}
+function fmtTime(s) { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = Math.floor(s) % 60; return `${h}:${String(m).padStart(2, "0")}:${String(x).padStart(2, "0")}`; }
+function updatePlant() {
+  const flow = flowRate() > 0, sup = supplyTemp();
+  $("p-supply").setAttribute("class", "pipe" + (flow ? " flow" : "")); $("p-return").setAttribute("class", "pipe" + (flow ? " flow warm" : ""));
+  $("t-load").textContent = plant.load_kw + " kW"; $("t-tank").textContent = plant.tank_temp.toFixed(1) + " °C";
+  { const hot = plant.tank_temp >= 100; $("tank").setAttribute("class", "box" + (hot ? " hot" : ""));
+    $("l-tank").setAttribute("class", hot ? "inv" : ""); $("t-load").setAttribute("class", "num" + (hot ? " inv" : "")); $("t-tank").setAttribute("class", "num" + (hot ? " inv" : ""));
+    $("l-tank2").setAttribute("class", "small" + (hot ? " inv" : "")); $("l-tank2").textContent = hot ? "BOILING" : "load, loop water"; }
+  $("t-supply").textContent = plant.supply_probe_fault ? "fault" : sup.toFixed(1) + " °C"; $("t-return").textContent = plant.tank_temp.toFixed(1) + " °C";
+  $("branch2").style.display = plant.pumps > 1 ? "" : "none";
+  $("fs-shared").style.display = plant.separate_flow_switches ? "none" : "";
+  $("fs-shared").firstElementChild.setAttribute("class", "box" + (flowSwitch(0) ? " made" : ""));
+  $("l-fs0").setAttribute("class", "small" + (flowSwitch(0) ? " inv" : ""));
+  for (let n = 0; n < 2; n++) {
+    $(`p-b${n + 1}`).setAttribute("class", "pipe" + (branchFlow(n) > 0 ? " flow warm" : ""));
+    $(`g-pump${n + 1}`).firstElementChild.setAttribute("class", "dev" + (plant.pump_on[n] ? " on" : "") + (plant.pump_failed[n] ? " bad" : ""));
+    $(`g-valve${n + 1}`).firstElementChild.setAttribute("class", "dev" + (plant.valve[n] >= 1 ? " on" : plant.valve[n] > 0 ? " part" : "") + (plant.valve_stuck[n] ? " bad" : ""));
+    $(`t-v${n + 1}`).textContent = Math.round(plant.valve[n] * 100) + "%" + (plant.valve_stuck[n] ? " jammed" : "");
+    $(`fs${n + 1}`).style.display = plant.separate_flow_switches ? "" : "none";
+    $(`fs${n + 1}`).firstElementChild.setAttribute("class", "box" + (flowSwitch(n) ? " made" : ""));
+    $(`l-fs${n + 1}`).setAttribute("class", "small" + (flowSwitch(n) ? " inv" : ""));
+    $(`l-p${n + 1}`).setAttribute("class", "small" + (plant.pump_on[n] ? " inv" : ""));
+  }
+  for (let c = 0; c < 2; c++) {
+    $(`g-comp${c + 1}`).firstElementChild.setAttribute("class", "dev" + (plant.comp_on[c] ? " on" : "") + (plant.comp_fb_failed[c] ? " bad" : ""));
+    $(`t-p${c + 1}`).textContent = Math.round(plant.pressure[c]); $(`t-fan${c + 1}`).textContent = "fan " + Math.round(plant.fan[c] * 100) + "%";
+    $(`g-hp${c + 1}`).firstElementChild.setAttribute("class", "sw" + (!plant.hp_ok[c] || plant.hp_fault[c] ? " open" : ""));
+    $(`g-lp${c + 1}`).firstElementChild.setAttribute("class", "sw" + (plant.lp_fault[c] ? " open" : ""));
+  }
+  for (const b of $("toggles").children) { const on = !!plant[b.dataset.key]; b.setAttribute("aria-pressed", on); b.textContent = b.textContent.replace(/: (on|off)$/, "") + (on ? ": on" : ": off"); }
+  const r = $("readouts"); r.textContent = "";
+  const sp = linkEng("setpoint"), hy = sp === null ? null : linkEng("hysteresis");
+  for (const [label, v] of [["Supply water", sup.toFixed(1) + " °C"], ["Return water", plant.tank_temp.toFixed(1) + " °C"], ...(sp === null ? [] : [["Setpoint", sp.toFixed(1) + " °C"]]),
+    ["Water flow", flowRate().toFixed(2) + " kg/s"], ["Cooling", coolingKw().toFixed(0) + " kW"], ["Fault lamp", out("fault_lamp") ? "ON" : "off"],
+    ...[0, 1].slice(0, plant.circuits).map(n => [`Comp ${n + 1} starts, last hour`, String(starts[n].length)])]) r.append(el("div", {}, el("span", {}, label), el("b", {}, v)));
+  $("lg-c2").hidden = plant.circuits < 2;
+  for (const e of document.querySelectorAll(".lg-sp")) e.hidden = sp === null; for (const e of document.querySelectorAll(".lg-hy")) e.hidden = hy === null;
+  if (sp !== null) $("lg-sp").textContent = sp.toFixed(1); if (hy !== null) { $("lg-h1").textContent = (sp + hy).toFixed(1); $("lg-h2").textContent = (sp + 2 * hy).toFixed(1); }
+  const cap = plant.comp_kw * plant.circuits;
+  $("loadval").textContent = `${plant.load_kw} kW, ${cap ? Math.round(plant.load_kw / cap * 100) : 0}% of the ${cap} kW installed`;
+  $("clock").textContent = fmtTime(simTime);
+}
+function drawTrend(id, cols, colors, extra, band) {
+  const c = $(id), dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight; if (!w) return;
+  if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+  const g = c.getContext("2d"), cs = getComputedStyle(document.documentElement), col = v => cs.getPropertyValue(v).trim();
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const L = 44, R = 8, T = 6, Bm = band ? 22 + band.length * 12 : 18; let lo = Infinity, hi = -Infinity;
+  for (const row of hist) for (const k of cols) if (row[k] !== null) { lo = Math.min(lo, row[k]); hi = Math.max(hi, row[k]); }
+  if (extra !== undefined) { lo = Math.min(lo, extra); hi = Math.max(hi, extra); }
+  if (!isFinite(lo)) { lo = 0; hi = 1; } if (hi - lo < 1) { hi += .5; lo -= .5; } const pad = (hi - lo) * .08; lo -= pad; hi += pad;
+  const t1 = Math.max(simTime, 60), t0 = Math.max(0, t1 - 900), X = t => L + (t - t0) / (t1 - t0) * (w - L - R), Y = v => T + (hi - v) / (hi - lo) * (h - T - Bm);
+  g.font = "11px " + col("--mono"); g.fillStyle = col("--muted"); g.strokeStyle = col("--line"); g.lineWidth = 1; g.textBaseline = "middle"; g.textAlign = "right";
+  for (let k = 0; k <= 3; k++) { const v = lo + (hi - lo) * k / 3, y = Y(v); g.beginPath(); g.moveTo(L, y); g.lineTo(w - R, y); g.stroke(); g.fillText(v.toFixed(hi - lo < 20 ? 1 : 0), L - 6, y); }
+  g.textAlign = "center"; g.textBaseline = "alphabetic";
+  for (let k = 0; k <= 3; k++) { const t = t0 + (t1 - t0) * k / 3; g.fillText(fmtTime(t), Math.min(w - 28, Math.max(L + 22, X(t))), h - 3); }
+  if (extra !== undefined) { g.strokeStyle = col("--fault"); g.setLineDash([5, 4]); g.beginPath(); g.moveTo(L, Y(extra)); g.lineTo(w - R, Y(extra)); g.stroke(); g.setLineDash([]); }
+  if (band) {   // one bar per device under the plot, filled while it runs
+    band.forEach(([label, k, tok], n) => {
+      const y = h - Bm + 5 + n * 12, bh = 8;
+      g.fillStyle = col("--line"); g.fillRect(L, y, w - L - R, bh);
+      g.fillStyle = col(tok); let from = null, prevT = t0;
+      for (const row of hist) { if (row[0] < t0) { prevT = row[0]; continue; }
+        if (row[k] && from === null) from = Math.max(t0, prevT);
+        else if (!row[k] && from !== null) { g.fillRect(X(from), y, Math.max(1, X(prevT) - X(from)), bh); from = null; }
+        prevT = row[0]; }
+      if (from !== null) g.fillRect(X(from), y, Math.max(1, X(prevT) - X(from)), bh);
+      g.fillStyle = col("--muted"); g.textAlign = "right"; g.textBaseline = "middle"; g.fillText(label, L - 6, y + bh / 2 + .5);
+    });
+    g.textAlign = "center"; g.textBaseline = "alphabetic"; g.strokeStyle = col("--line");
+  }
+  cols.forEach((k, n) => { const [tok, dash] = Array.isArray(colors[n]) ? colors[n] : [colors[n], null];
+    g.strokeStyle = col(tok); g.lineWidth = dash ? 1.2 : 1.6; g.setLineDash(dash || []); g.beginPath(); let pen = false;
+    for (const row of hist) { if (row[0] < t0 || row[k] === null) continue; const x = X(row[0]), y = Y(row[k]); pen ? g.lineTo(x, y) : g.moveTo(x, y); pen = true; } g.stroke(); g.setLineDash([]); });
+}
+function updateAlarms() {
+  const host = $("alarms"), active = ALARMS.filter(i => get(i)); host.textContent = "";
+  if (!active.length) host.append(el("span", { className: "ok" }, "No alarm or fault signal is active."));
+  for (const i of active) host.append(el("span", { className: "chip", title: B[i].desc || "" }, B[i].n));
+  const ov = dv.getUint32(sysBase + 8, true), dz = dv.getUint32(sysBase + 12, true);
+  if (ov || dz) host.append(el("span", { className: "chip" }, `arithmetic errors: overflow ${ov}, divide by zero ${dz}`));
+}
+function mbRead(i) { return get(i); }
+function buildModbus() {
+  const tb = $("mbtable"); tb.textContent = "";
+  tb.append(el("tr", {}, ...["Client no.", "Name", "Value", "Write", "Description"].map(h => el("th", {}, h))));
+  const row = (kind, pos, i) => {
+    const b = B[i], wide = [13, 14, 50].includes(b.d), no = kind === "coil" ? String(pos + 1).padStart(6, "0") : String(400001 + pos) + (wide ? "–" + (400002 + pos) : "");
+    const v = el("td", { className: "v" }); v.dataset.i = i; v.dataset.kind = kind;
+    const w = el("td");
+    if (kind === "coil") { const btn = el("button", {}, "toggle"); btn.onclick = () => set(i, get(i) ? 0 : 1); w.append(btn); }
+    else { const inp = el("input", { type: "number", id: "mb-" + pos, "aria-label": "Write " + b.n }); inp.onchange = () => { if (inp.value !== "") { set(i, +inp.value); inp.value = ""; } }; w.append(inp); }
+    tb.append(el("tr", {}, el("td", { className: "v" }, no), el("td", { className: "v" }, b.n), v, w, el("td", { className: "d" }, b.desc || "")));
+  };
+  Object.keys(coils).map(Number).sort((a, b) => a - b).forEach(p => row("coil", p, coils[p]));
+  Object.keys(regs).map(Number).sort((a, b) => a - b).forEach(p => row("reg", p, regs[p]));
+}
+function updateModbus() { for (const td of document.querySelectorAll("#mbtable td[data-i]")) td.textContent = td.dataset.kind === "coil" ? (get(+td.dataset.i) ? 1 : 0) : get(+td.dataset.i); }
+function buildVars() {
+  const q = $("varq").value.trim().toLowerCase(), tb = $("vartable"); tb.textContent = "";
+  tb.append(el("tr", {}, ...["Name", "Kind", "Raw value", "Set raw", "Description"].map(h => el("th", {}, h))));
+  const hits = B.map((b, i) => i).filter(i => B[i].t !== "Algo" && B[i].t !== "Timer" && (!q || B[i].n.toLowerCase().includes(q)));
+  $("varcount").textContent = `${Math.min(hits.length, 80)} of ${hits.length} shown`;
+  for (const i of hits.slice(0, 80)) {
+    const b = B[i], v = el("td", { className: "v" }); v.dataset.i = i;
+    const inp = el("input", { type: "number", "aria-label": "Set " + b.n }); inp.onchange = () => { if (inp.value !== "") { set(i, +inp.value); inp.value = ""; } };
+    tb.append(el("tr", {}, el("td", { className: "v" }, b.n), el("td", {}, b.t), v, el("td", {}, b.m === 1 ? inp : ""), el("td", { className: "d" }, b.desc || "")));
+  }
+}
+function updateVars() { for (const td of document.querySelectorAll("#vartable td[data-i]")) { const i = +td.dataset.i; td.textContent = B[i].m === 1 ? get(i) : Array.from({ length: B[i].m }, (_, k) => get(i, k)).join(" "); } }
+
+// ---------------------------------------------------------------- touch panel (Coolmay), drawn from its project file
+let TP = null, tpScreens = new Map();
+const tp = { screen: null, held: null, edit: null, image: new Map(), missing: [], scale: 1 };
+function tpTarget(a) { const n = +a.slice(2); return a[1] === "0" ? coils[n - 1] : regs[n - 1]; }   // 3x and 4x share one table
+function tpRead(a) { const i = tpTarget(a); return i === undefined ? undefined : a[1] === "0" ? (get(i) ? 1 : 0) : get(i); }
+function tpWrite(a, v) { const i = tpTarget(a); if (i !== undefined) set(i, v); }
+function tpText(g, o, text, fg) {   // the panel's font size, reduced if this browser's font would not fit the object's box
+  const [x1, y1, x2, y2] = o.rect, face = `${o.bold ? "bold " : ""}%px Tahoma, Verdana, "DejaVu Sans", sans-serif`;
+  let px = Math.min(o.size * tp.scale, (y2 - y1) * 0.86);   // the file's size taken as pixels, times the viewer's adjustment
+  g.save(); g.beginPath(); g.rect(x1, y1, x2 - x1, y2 - y1); g.clip();
+  g.font = face.replace("%", px);
+  const wide = g.measureText(text).width, room = x2 - x1 - 5;
+  if (wide > room && room > 0) { px = Math.max(px * 0.55, px * room / wide); g.font = face.replace("%", px); }
+  g.fillStyle = fg || o.fg; g.textBaseline = "middle"; g.textAlign = o.align;
+  g.fillText(text, o.align === "left" ? x1 + 2 : o.align === "right" ? x2 - 3 : (x1 + x2) / 2, (y1 + y2) / 2 + 1);
+  g.restore();
+}
+function tpBox(g, o, bg) { if (bg) { g.fillStyle = bg; g.fillRect(o.rect[0], o.rect[1], o.rect[2] - o.rect[0], o.rect[3] - o.rect[1]); } }
+function tpBevel(g, o, down) {
+  const [x1, y1, x2, y2] = o.rect; g.lineWidth = 2;
+  g.strokeStyle = down ? "#555" : "#fff"; g.beginPath(); g.moveTo(x1 + 1, y2 - 1); g.lineTo(x1 + 1, y1 + 1); g.lineTo(x2 - 1, y1 + 1); g.stroke();
+  g.strokeStyle = down ? "#fff" : "#555"; g.beginPath(); g.moveTo(x2 - 1, y1 + 1); g.lineTo(x2 - 1, y2 - 1); g.lineTo(x1 + 1, y2 - 1); g.stroke();
+}
+function tpImage(o) {
+  if (!tp.image.has(o)) {
+    const c = document.createElement("canvas"); c.width = o.w; c.height = o.h;
+    const g = c.getContext("2d"), img = g.createImageData(o.w, o.h), raw = atob(o.rgb565);
+    for (let i = 0; i < o.w * o.h; i++) { const v = raw.charCodeAt(2 * i) | raw.charCodeAt(2 * i + 1) << 8;
+      img.data.set([(v >> 11) * 255 / 31, (v >> 5 & 63) * 255 / 63, (v & 31) * 255 / 31, 255], 4 * i); }
+    g.putImageData(img, 0, 0); tp.image.set(o, c);
+  }
+  return tp.image.get(o);
+}
+function tpRender() {
+  if (!TP) return;
+  const c = $("tp"), g = c.getContext("2d"), s = tpScreens.get(tp.screen);
+  g.setTransform(c.width / TP.width, 0, 0, c.height / TP.height, 0, 0);
+  g.fillStyle = s.bg; g.fillRect(0, 0, TP.width, TP.height);
+  for (const o of s.objects) {
+    const [x1, y1, x2, y2] = o.rect, v = o.address ? tpRead(o.address) : undefined, lost = o.address && v === undefined;
+    g.lineWidth = 1; g.strokeStyle = o.stroke || "#000";
+    switch (o.kind) {
+      case "text": tpBox(g, o, o.bg); tpText(g, o, o.text); break;
+      case "goto": case "setbit": tpBox(g, o, o.bg); tpBevel(g, o, tp.held === o); tpText(g, o, o.text); break;
+      case "number": case "input":
+        tpBox(g, o, o.bg); tpText(g, o, lost ? "----" : (v / 10 ** o.decimals).toFixed(o.decimals));
+        if (o.kind === "input") { g.strokeStyle = "#777"; g.strokeRect(x1 + .5, y1 + .5, x2 - x1 - 1, y2 - y1 - 1); }
+        break;
+      case "lamp": case "list": {
+        const st = o.states.find(q => q.value === v);
+        tpBox(g, o, lost ? "#bbb" : st ? st.bg : o.bg); if (st || lost) tpText(g, st || o.states[0], lost ? "?" : st.text, lost ? "#000" : st.fg);
+        if (o.kind === "list") { g.strokeStyle = "#777"; g.strokeRect(x1 + .5, y1 + .5, x2 - x1 - 1, y2 - y1 - 1);
+          g.fillStyle = "#000"; g.beginPath(); g.moveTo(x2 - 22, (y1 + y2) / 2 - 4); g.lineTo(x2 - 8, (y1 + y2) / 2 - 4); g.lineTo(x2 - 15, (y1 + y2) / 2 + 5); g.fill(); }
+        break; }
+      case "polygon": g.beginPath(); o.points.forEach(([x, y], n) => n ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath();
+        g.fillStyle = lost ? "#bbb" : o.fill[v] || "#fff"; g.fill(); g.stroke(); break;
+      case "rect": if (o.fill) { g.fillStyle = o.fill[v] || "#000"; g.fillRect(x1, y1, x2 - x1, y2 - y1); } else g.strokeRect(x1 + .5, y1 + .5, x2 - x1, y2 - y1); break;
+      case "ellipse": g.beginPath(); g.ellipse((x1 + x2) / 2, (y1 + y2) / 2, (x2 - x1) / 2, (y2 - y1) / 2, 0, 0, 2 * Math.PI); g.stroke(); break;
+      case "line": g.beginPath(); g.moveTo(x1 + .5, y1); g.lineTo(x2 + .5, y2); g.stroke(); break;
+      case "image": g.imageSmoothingEnabled = true; g.drawImage(tpImage(o), x1, y1, x2 - x1, y2 - y1); break;
+    }
+  }
+  $("tp-caption").textContent = `Screen ${s.number}: ${s.name}.` + (tp.missing.length ? ` Not in this program's Modbus map, so shown as ? or ----: ${tp.missing.join(", ")}.` : "");
+}
+function tpHit(e) {
+  const r = $("tp").getBoundingClientRect(), x = (e.clientX - r.left) / r.width * TP.width, y = (e.clientY - r.top) / r.height * TP.height;
+  const objs = tpScreens.get(tp.screen).objects;
+  for (let n = objs.length - 1; n >= 0; n--) { const o = objs[n], [x1, y1, x2, y2] = o.rect;
+    if (["goto", "setbit", "input", "list"].includes(o.kind) && x >= x1 && x <= x2 && y >= y1 && y <= y2) return o; }
+  return null;
+}
+function tpCloseEntry(save) {
+  const box = $("tp-entry"), o = tp.edit; if (!o) return;
+  if (save && box.value !== "" && Number.isFinite(+box.value) && (o.min == null || +box.value >= o.min) && (o.max == null || +box.value <= o.max)) tpWrite(o.address, Math.round(+box.value * 10 ** o.decimals));
+  tp.edit = null; box.hidden = true;
+}
+function tpRefresh() {   // which of the panel's addresses the loaded program does not map
+  if (!TP || !P) return;
+  const used = new Set(); for (const s of TP.screens) for (const o of s.objects) if (o.address) used.add(o.address);
+  tp.missing = [...used].filter(a => tpTarget(a) === undefined).sort().map(a => a.slice(1));
+}
+function setPanel(panel) {
+  TP = panel || null; tpScreens = TP ? new Map(TP.screens.map(s => [s.number, s])) : new Map(); tp.image = new Map(); tp.held = tp.edit = null;
+  $("tp-section").hidden = !TP && !D.compiler; $("tp-body").hidden = !TP; $("tp-open").hidden = !D.compiler;
+  $("tp-title").textContent = TP ? `Touch panel: Coolmay ${TP.model} (${TP.file})` : "Touch panel";
+  if (!TP) return;
+  tp.screen = TP.start;
+  for (const s of TP.screens) for (const o of s.objects) if (o.states) for (const st of o.states) st.rect = o.rect;
+  tpRefresh();
+}
+function tpInit() {
+  const scale = $("tp-scale"), showScale = () => { tp.scale = +scale.value; $("tp-scale-val").textContent = Math.round(tp.scale * 100) + "%"; };
+  try { const v = parseFloat(localStorage.getItem("evcosim-tp-scale")); if (v >= 0.6 && v <= 1.4) scale.value = v; } catch (e) { /* storage unavailable */ }
+  showScale(); scale.oninput = () => { showScale(); try { localStorage.setItem("evcosim-tp-scale", scale.value); } catch (e) { /* storage unavailable */ } };
+  const c = $("tp"), box = $("tp-entry");
+  c.addEventListener("pointerdown", e => {
+    if (!TP) return;
+    tpCloseEntry(true); const o = tpHit(e); if (!o) return;
+    if (o.kind === "goto") { tp.held = o; }
+    else if (o.kind === "setbit") { tp.held = o; tpWrite(o.address, 1); }
+    else if (o.kind === "list") { const v = tpRead(o.address), k = o.states.findIndex(q => q.value === v); tpWrite(o.address, o.states[(k + 1) % o.states.length].value); }
+    else if (o.kind === "input") { e.preventDefault(); tp.edit = o; const [x1, y1, x2, y2] = o.rect, v = tpRead(o.address);
+      Object.assign(box.style, { left: x1 / TP.width * 100 + "%", top: y1 / TP.height * 100 + "%", width: (x2 - x1) / TP.width * 100 + "%", height: (y2 - y1) / TP.height * 100 + "%" });
+      box.value = v === undefined ? "" : (v / 10 ** o.decimals).toFixed(o.decimals); box.hidden = false; setTimeout(() => { box.focus(); box.select(); }, 0); }
+  });
+  const release = () => { const o = tp.held; tp.held = null; if (!o) return;
+    if (o.kind === "setbit") tpWrite(o.address, 0); else if (o.kind === "goto" && tpScreens.has(o.target)) tp.screen = o.target; };
+  c.addEventListener("pointerup", release); c.addEventListener("pointerleave", release); c.addEventListener("pointercancel", release);
+  box.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); tpCloseEntry(true); } else if (e.key === "Escape") tpCloseEntry(false); e.stopPropagation(); });
+  box.addEventListener("blur", () => tpCloseEntry(true));
+}
+
+// ---------------------------------------------------------------- the project file: its name, project name and controller
+function showProject() {
+  P.hardware = D.hardware[P.controller] || P.hardware;
+  $("prj-file").value = P.file; $("prj-name").value = P.name;
+  const sel = $("prj-ctl"); sel.textContent = "";
+  const codes = new Set([...Object.keys(D.hardware), ...Object.keys(profiles), P.original.controller]);
+  for (const code of codes) sel.append(el("option", { value: code }, D.hardware[code] ? `${D.hardware[code].name} (${code})` : code));
+  sel.value = P.controller;
+  const pick = $("project"); pick.textContent = ""; projects.forEach((x, k) => pick.append(el("option", { value: k }, x.file))); pick.value = projects.indexOf(P);
+  $("prj-pick").hidden = projects.length < 2;
+  $("title").textContent = "Controller simulator: " + P.name;
+  $("subtitle").textContent = `${P.file} on a simulated ${P.hardware.name}${P.hardware.name === P.controller ? "" : ` (${P.controller})`}: ${P.hardware.di} DI, ${P.hardware.do} DO, ${P.hardware.ai} AI, ${P.hardware.ao} AO`;
+  const kinds = [["DIn", "di", "DI"], ["DOut", "do", "DO"], ["AIn", "ai", "AI"], ["AOut", "ao", "AO"]], over = [];
+  for (const [type, key, tag] of kinds) for (const t of Object.keys(io[type]).map(Number).sort((a, b) => a - b)) if (t > P.hardware[key]) over.push(tag + t);
+  const parts = [];
+  if (over.length) parts.push(`The program uses ${over.join(", ")}, which this controller does not have.`);
+  if (P.storedError) parts.push(P.storedError + ".");
+  if (projectChanged()) parts.push(P.bytes ? "Not saved yet: Save project writes the project file with these properties and the kept configurations." : "Changed here only: this page was built without the project file, so it cannot save one.");
+  $("prj-note").textContent = parts.join(" ");
+  $("prj-save").hidden = !P.bytes;
+}
+const projectChanged = () => { const o = P.original; return P.file !== o.file || P.name !== o.name || P.controller !== o.controller || JSON.stringify([P.configs, P.defaultConfig]) !== P.storedText; };
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function lzrw1Decompress(src) {
+  if (new DataView(src.buffer, src.byteOffset, 4).getUint32(0, true) === 1) return src.slice(4);
+  let out = new Uint8Array(src.length * 5), o = 0, pos = 4; const n = src.length;
+  const room = k => { if (o + k > out.length) { const b = new Uint8Array(out.length * 2); b.set(out); out = b; } };
+  while (pos < n) { const control = src[pos] | src[pos + 1] << 8; pos += 2;
+    for (let i = 0; i < 16 && pos < n; i++) {
+      if (control >> i & 1) { const b0 = src[pos], b1 = src[pos + 1]; pos += 2; const len = (b0 & 15) + 1, st = o - (b1 | (b0 & 0xF0) << 4); room(len); for (let k = 0; k < len; k++) out[o++] = out[st + k]; }
+      else { room(1); out[o++] = src[pos++]; } } }
+  return out.subarray(0, o);
+}
+function lzrw1Compress(src) {   // the same output, byte for byte, as UNI-PRO's own writer (see evcosim/ucjp.py)
+  const n = src.length, dst = new Uint8Array(n + (n >> 3) + 64), hash = new Int32Array(4096).fill(-1), last = n - 16;
+  let d = 4, control = 0, bits = 0, cpos = d, p = 0; d += 2;
+  for (;;) {
+    let literal = true;
+    if (p > last) { if (p === n) break; }
+    else {
+      const index = ((40543 * ((((src[p] << 4) ^ src[p + 1]) << 4) ^ src[p + 2])) >>> 4) & 0xFFF, cand = hash[index], off = p - cand;
+      hash[index] = p;
+      if (cand >= 0 && off <= 4095 && off !== 0 && src[cand] === src[p] && src[cand + 1] === src[p + 1] && src[cand + 2] === src[p + 2]) {
+        let len = 3; while (len < 16 && src[cand + len] === src[p + len]) len++;
+        dst[d++] = ((off & 0xF00) >> 4) + (len - 1); dst[d++] = off & 0xFF; p += len; control = (control >>> 1) | 0x8000; bits++; literal = false;
+      }
+    }
+    if (literal) { dst[d++] = src[p++]; control >>>= 1; bits++; }
+    if (bits === 16) { dst[cpos] = control & 255; dst[cpos + 1] = control >>> 8; cpos = d; d += 2; control = 0; bits = 0; }
+  }
+  control >>>= 16 - bits; dst[cpos] = control & 255; dst[cpos + 1] = control >>> 8;
+  if (cpos + 2 === d) d -= 2;
+  if (d > n + 4) { const raw = new Uint8Array(n + 4); raw[0] = 1; raw.set(src, 4); return raw; }
+  return dst.subarray(0, d);
+}
+function unpackUcjp(file) {
+  if (String.fromCharCode(...file.subarray(0, 5)) !== "KQYV1") throw new Error("not a .ucjp file");
+  return lzrw1Decompress(file.subarray(21).map(b => b ^ 0xAA));
+}
+function packUcjp(xml) {
+  const payload = lzrw1Compress(xml).map(b => b ^ 0xAA), out = new Uint8Array(21 + payload.length), v = new DataView(out.buffer);
+  out.set([75, 81, 89, 86, 49]); v.setUint32(5, crc32(payload), true); v.setUint32(9, payload.length, true); v.setUint32(13, crc32(xml), true); v.setUint32(17, xml.length, true);
+  out.set(payload, 21); return out;
+}
+function rootBag(text) { const m = /<Page>\r\n<ID>\d+<\/ID>\r\n<FATHER>0<\/FATHER>\r\n<PropCnt>/.exec(text); const s = m.index + m[0].length; return [s, text.indexOf("</PropCnt>", s)]; }
+function setProjectProperty(text, name, value) {
+  const [s, e] = rootBag(text), bag = text.slice(s, e), m = new RegExp("(<" + name + "><type>[^<]*</type>)(<value>[\\s\\S]*?</value>|<value/>)").exec(bag);
+  if (!m) throw new Error("the project has no property " + name);
+  const at = s + m.index + m[1].length;
+  return text.slice(0, at) + (value ? "<value>" + value + "</value>" : "<value/>") + text.slice(at + m[2].length);
+}
+const HARDWARE_PROP = /^(HwController|PrjCRNCode|PrjEnableETHUart|PrjEnableEPoCAOnPanels|PrjDebugMedium|E_TCPIP_\w+)$/;
+function applyHardware(text, profile) {   // controller-dependent project properties, taken from a project made for that controller
+  const [s, e] = rootBag(text), bag = text.slice(s, e), props = [], re = /<(\w+)><type>[\s\S]*?<\/\1>/g;
+  for (let m; (m = re.exec(bag));) props.push([m[1], m[0]]);
+  if (props.map(x => x[1]).join("") !== bag) throw new Error("unexpected content between project properties");
+  const merged = props.filter(x => !HARDWARE_PROP.test(x[0])).concat(Object.entries(profile));
+  merged.sort((a, b) => { const x = a[0].toLowerCase(), y = b[0].toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; });
+  return text.slice(0, s) + merged.map(x => x[1]).join("") + text.slice(e);
+}
+function zipOne(name, data) {   // one stored file; the claude.ai viewer will not save a .ucjp directly
+  const nm = new TextEncoder().encode(name), crc = crc32(data), n = nm.length, size = data.length;
+  const out = new Uint8Array(30 + n + size + 46 + n + 22), v = new DataView(out.buffer), DATE = 0x0021;   // 1 Jan 1980
+  v.setUint32(0, 0x04034b50, true); v.setUint16(4, 20, true); v.setUint16(6, 0x0800, true); v.setUint16(12, DATE, true);
+  v.setUint32(14, crc, true); v.setUint32(18, size, true); v.setUint32(22, size, true); v.setUint16(26, n, true);
+  out.set(nm, 30); out.set(data, 30 + n);
+  const cd = 30 + n + size;
+  v.setUint32(cd, 0x02014b50, true); v.setUint16(cd + 4, 20, true); v.setUint16(cd + 6, 20, true); v.setUint16(cd + 8, 0x0800, true); v.setUint16(cd + 14, DATE, true);
+  v.setUint32(cd + 16, crc, true); v.setUint32(cd + 20, size, true); v.setUint32(cd + 24, size, true); v.setUint16(cd + 28, n, true);
+  out.set(nm, cd + 46);
+  const end = cd + 46 + n;
+  v.setUint32(end, 0x06054b50, true); v.setUint16(end + 8, 1, true); v.setUint16(end + 10, 1, true); v.setUint32(end + 12, 46 + n, true); v.setUint32(end + 16, cd, true);
+  return out;
+}
+const xmlEscape = t => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const xmlUnescape = t => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, "&");
+function embedConfigs(text, configs, def) {   // the same block config.py reads and writes, in the project's description
+  const [s, e] = rootBag(text), m = new RegExp("<" + D.property + "><type>[^<]*</type>(?:<value>([\\s\\S]*?)</value>|<value/>)").exec(text.slice(s, e));
+  if (!m) throw new Error("the project has no description property to keep configurations in");
+  let desc = xmlUnescape(m[1] || "").replace(/\s*\[evcosim\][\s\S]*?\[\/evcosim\]/, "").replace(/\s+$/, "");
+  if (configs.length) { const names = configs.map(c => c.name);
+    desc += (desc ? "\r\n" : "") + "[evcosim]" + JSON.stringify({ default: names.includes(def) ? def : names[0], configurations: configs }) + "[/evcosim]"; }
+  return setProjectProperty(text, D.property, xmlEscape(desc));
+}
+function buildProjectFile() {   // the opened project file with the name, controller and configurations shown here
+  const o = P.original, cfgChanged = JSON.stringify([P.configs, P.defaultConfig]) !== P.storedText;
+  if (P.name === o.name && P.controller === o.controller && !cfgChanged) return P.bytes;
+  let text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(unpackUcjp(P.bytes));
+  if (P.name !== o.name) text = setProjectProperty(text, "PrjName", xmlEscape(P.name));
+  if (P.controller !== o.controller) text = applyHardware(text, profiles[P.controller]);
+  if (cfgChanged) text = embedConfigs(text, P.configs, P.defaultConfig);
+  return packUcjp(new TextEncoder().encode(text));
+}
+
+// ---------------------------------------------------------------- files: open from and save to this computer
+const host = { downloads: null };     // set when the page runs in a viewer that only saves through its own API
+async function pickFile(extensions, description, mime = "application/octet-stream") {
+  if (window.showOpenFilePicker) {
+    try { const [h] = await window.showOpenFilePicker({ types: [{ description, accept: { [mime]: extensions } }] }); return { file: await h.getFile(), handle: h }; }
+    catch (e) { if (e.name === "AbortError") return null; }     // not allowed here (an embedded page): use the plain chooser
+  }
+  return new Promise(done => { const inp = el("input", { type: "file", accept: extensions.join(",") });
+    inp.onchange = () => done(inp.files[0] ? { file: inp.files[0], handle: null } : null); inp.oncancel = () => done(null); inp.click(); });
+}
+async function writeHandle(handle, data) { const w = await handle.createWritable(); await w.write(data); await w.close(); }
+async function saveFile(data, filename, holder, description, mime = "application/octet-stream") {
+  // returns what happened: "saved" (written where you chose), "sent" (handed to the browser's downloads), or null (cancelled)
+  const ext = filename.slice(filename.lastIndexOf("."));
+  try {
+    if (holder && holder.handle && holder.handle.name === filename) { await writeHandle(holder.handle, data); return "saved"; }
+    if (window.showSaveFilePicker) { const h = await window.showSaveFilePicker({ suggestedName: filename, types: [{ description, accept: { [mime]: [ext] } }] });
+      await writeHandle(h, data); if (holder) holder.handle = h; return "saved"; }
+  } catch (e) { if (e.name === "AbortError") return null; }
+  if (host.downloads) {
+    const plain = [".json", ".zip"].includes(ext);
+    await host.downloads.save({ filename: plain ? filename : filename.replace(/\.[^.]+$/, ".zip"), data: plain ? data : zipOne(filename, data) });
+    return plain ? "sent" : "sent in a .zip (this viewer only saves a few file types)";
+  }
+  const a = el("a", { href: URL.createObjectURL(new Blob([data], { type: mime })), download: filename }); document.body.append(a); a.click(); a.remove();
+  return "sent";
+}
+async function saveProject() {
+  const say = t => { $("prj-note").textContent = t; };
+  if (!P.bytes) { say("This page was built without the project file, so it cannot save one."); return; }
+  if (P.controller !== P.original.controller && !profiles[P.controller]) { say(`To change a project to ${P.controller}, open any project made for that controller once first: the page takes that controller's project settings from it.`); return; }
+  let data; try { data = buildProjectFile(); } catch (e) { say("The project file could not be written: " + e.message); return; }
+  const fname = P.file.replace(/\.ucjp$/i, "") + ".ucjp";
+  let how; try { how = await saveFile(data, fname, P, "UNI-PRO project"); } catch (e) { say("The file was not saved: " + (e.message || e)); return; }
+  if (!how) return;
+  P.bytes = data; P.file = fname; P.original = { file: P.file, name: P.name, controller: P.controller }; P.storedText = JSON.stringify([P.configs, P.defaultConfig]);
+  showProject(); say(how === "saved" ? `Saved ${fname}.` : `${fname} was ${how} to your downloads.`); saveSession();
+}
+
+// ---------------------------------------------------------------- reading project files in the page (Pyodide runs evcosim itself)
+let pyModule = null;
+function compiler(say) {
+  if (!pyModule) pyModule = (async () => {
+    say("Starting the part of the page that reads project files…");
+    const base = new URL("pyodide/", document.baseURI).href;
+    const { loadPyodide } = await import(base + "pyodide.mjs");
+    const py = await loadPyodide({ indexURL: base });
+    const res = await fetch(new URL("evcosim.zip", document.baseURI)); if (!res.ok) throw new Error("evcosim.zip could not be loaded");
+    py.unpackArchive(await res.arrayBuffer(), "zip");
+    return py.pyimport("evcosim.web");
+  })().catch(e => { pyModule = null; throw e; });
+  return pyModule;
+}
+const pyError = e => { const lines = String(e.message || e).trim().split("\n"); return lines[lines.length - 1].replace(/^[\w.]+(Error|Unsupported|Exception): /, ""); };
+const nextFrame = () => new Promise(r => setTimeout(r, 30));
+async function openProjectBytes(bytes, name, handle, compiled) {
+  const say = t => { $("prj-note").textContent = t; };
+  let data;
+  try {
+    if (!compiled) {
+      const xml = new TextDecoder("utf-8").decode(unpackUcjp(bytes));
+      const mod = await compiler(say);
+      say(`Reading ${name}…`); await nextFrame();
+      compiled = mod.compile_xml(xml, name);
+    }
+    data = JSON.parse(compiled);
+  } catch (e) { say(`${name} could not be opened: ${pyError(e)}`); return false; }
+  Object.assign(data, { bytes, handle: handle || null, file: name, opened: true, compiled });
+  const k = projects.findIndex(x => x.opened);
+  if (k >= 0) projects[k] = data; else projects.push(data);
+  await selectProject(projects.indexOf(data));
+  return true;
+}
+async function openProject() {
+  const got = await pickFile([".ucjp"], "UNI-PRO project"); if (!got) return;
+  if (await openProjectBytes(new Uint8Array(await got.file.arrayBuffer()), got.file.name, got.handle)) saveSession();
+}
+async function openSample() {   // a small project that comes with the page, to try it without a file of your own
+  try { const res = await fetch(new URL(D.sample, document.baseURI)); if (!res.ok) throw new Error("not found");
+    if (await openProjectBytes(new Uint8Array(await res.arrayBuffer()), D.sample, null)) saveSession(); }
+  catch (e) { $("prj-note").textContent = "The sample project could not be loaded: " + (e.message || e); }
+}
+async function openPanel() {
+  const got = await pickFile([".tpf"], "Coolmay panel project"); if (!got) return;
+  const say = t => { $("tp-note").textContent = t; };
+  try { const mod = await compiler(say); say(`Reading ${got.file.name}…`); await nextFrame();
+    const json = mod.compile_panel(new Uint8Array(await got.file.arrayBuffer()), got.file.name);
+    setPanel(JSON.parse(json)); session.panel = json; say(""); saveSession(); }
+  catch (e) { say(`${got.file.name} could not be opened: ${pyError(e)}`); }
+}
+async function selectProject(k) {
+  await loadProject(k);
+  $("welcome").hidden = true; $("main").hidden = false; $("cfgbar").hidden = false; for (const e of document.querySelectorAll(".prj-field")) e.hidden = false;
+  note("");
+  const first = P.configs.find(c => c.name === P.defaultConfig) || P.configs[0];
+  await applyConfig(first || blankConfig());
+  if (!first) note(P.canStore === false ? "This project file has no description property to keep a configuration in: wire the machine below and use Save configuration… to keep it as a file."
+    : "This project file keeps no configuration yet. Choose the layout, wire it under Wiring and Program links, then Keep in project and Save project.");
+}
+
+// ---------------------------------------------------------------- the last opened project and panel are kept in this browser
+const session = { panel: null };
+function kv(mode, fn) {
+  return new Promise((done, fail) => { const open = indexedDB.open("evcosim", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("kv"); open.onerror = () => fail(open.error);
+    open.onsuccess = () => { const t = open.result.transaction("kv", mode), r = fn(t.objectStore("kv")); t.oncomplete = () => done(r && r.result); t.onerror = () => fail(t.error); }; });
+}
+async function saveSession() {
+  if (!D.compiler) return;
+  const p = projects.find(x => x.opened);
+  const value = { build: D.build, panel: session.panel, project: p && p.ready ? { bytes: p.bytes, handle: p.handle, compiled: p.compiled, file: p.file, name: p.name, controller: p.controller,
+    original: p.original, configs: p.configs, defaultConfig: p.defaultConfig, storedText: p.storedText, current: p === P && wiring ? currentConfig($("cfg-name").value.trim()) : null } : null };
+  try { await kv("readwrite", s => s.put(value, "session")); }
+  catch (e) { try { delete value.project.handle; await kv("readwrite", s => s.put(value, "session")); } catch (e2) { /* storage unavailable */ } }
+}
+async function restoreSession() {
+  let v; try { v = await kv("readonly", s => s.get("session")); } catch (e) { return false; }
+  if (!v) return false;
+  if (v.panel) { try { setPanel(JSON.parse(v.panel)); session.panel = v.panel; } catch (e) { /* an older build's panel data */ } }
+  const p = v.project; if (!p || !p.bytes) return false;
+  if (!await openProjectBytes(p.bytes, p.original ? p.original.file : p.file, p.handle, v.build === D.build ? p.compiled : null)) return false;
+  Object.assign(P, { file: p.file, name: p.name, controller: p.controller, configs: p.configs || [], defaultConfig: p.defaultConfig });
+  if (p.original) P.original = p.original; if (p.storedText) P.storedText = p.storedText;
+  showProject(); if (p.current) await applyConfig(p.current); else fillConfigList($("cfg-name").value);
+  return true;
+}
+
+// ---------------------------------------------------------------- configurations: kept in the project file, or as files
+function note(text) { $("cfg-note").textContent = text; }
+function fillConfigList(selectName) {
+  const sel = $("cfg-list"); sel.textContent = "";
+  if (!P.configs.length) sel.append(el("option", { value: "" }, "none kept in the project"));
+  P.configs.forEach((c, n) => sel.append(el("option", { value: n }, c.name + (c.name === P.defaultConfig ? "  (opens first)" : ""))));
+  const k = P.configs.findIndex(c => c.name === selectName);
+  if (k >= 0) sel.value = k; else if (P.configs.length) sel.selectedIndex = -1;
+}
+function keepConfig() {
+  const name = $("cfg-name").value.trim(); if (!name) { note("Give the configuration a name first."); return; }
+  const cfg = currentConfig(name), k = P.configs.findIndex(c => c.name === name);
+  if (k >= 0) P.configs[k] = cfg; else P.configs.push(cfg);
+  P.defaultConfig = name; wiring.name = name;
+  fillConfigList(name); showProject(); saveSession();
+  note(`"${name}" is kept with the project and opens first.` + (P.bytes ? " Save project writes it into the project file." : ""));
+}
+function removeConfig() {
+  const k = +$("cfg-list").value; if ($("cfg-list").value === "" || !P.configs[k]) { note("Choose a kept configuration to remove."); return; }
+  const [gone] = P.configs.splice(k, 1); if (P.defaultConfig === gone.name) P.defaultConfig = P.configs.length ? P.configs[0].name : null;
+  fillConfigList($("cfg-name").value.trim()); showProject(); saveSession();
+  note(`Removed "${gone.name}" from the project.` + (P.bytes ? " Save project writes the change into the project file." : ""));
+}
+const slug = name => name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "configuration";
+async function saveConfigFile() {
+  const name = $("cfg-name").value.trim() || "configuration", data = JSON.stringify(currentConfig(name), null, 2) + "\n", filename = slug(name) + ".json";
+  try { const how = await saveFile(data, filename, null, "Simulator configuration", "application/json"); if (how) note(how === "saved" ? `Saved ${filename}.` : `${filename} was ${how} to your downloads.`); }
+  catch (e) { note("The file was not saved: " + (e.message || e)); }
+}
+async function openConfigFile() {
+  const got = await pickFile([".json"], "Simulator configuration", "application/json"); if (!got) return;
+  let cfg; try { cfg = JSON.parse(await got.file.text()); } catch (e) { note(`${got.file.name} is not a JSON file.`); return; }
+  if (await applyConfig(cfg)) { if (!$("cfg-note").textContent) note(`Opened "${wiring.name}" from ${got.file.name}. Keep in project stores it with the project.`); saveSession(); }
+}
+
+// ---------------------------------------------------------------- wiring up the page
+let running = true, speed = 1, tab = "alarms", last = performance.now(), acc = 0, slow = 0;
+function frame(now) {
+  const dt = Math.min(0.25, (now - last) / 1000); last = now;
+  if (busy) { requestAnimationFrame(frame); return; }
+  if (running) { acc += dt * speed; let n = Math.min(3000, Math.floor(acc / (ctl.cycleMs / 1000))); acc -= n * ctl.cycleMs / 1000; while (n-- > 0) step(); }
+  renderLcd(); tpRender(); updateStrips(); updatePlant();
+  if (now - slow > 250) { slow = now; drawTrend("trend-t", [3, 9, 10, 2, 1], ["--muted", ["--muted", [6, 3]], ["--muted", [2, 3]], "--warn", "--accent"], undefined,
+      [["pump", 8, "--on"], ["C1", 6, "--accent"]].concat(plant.circuits > 1 ? [["C2", 7, "--warn"]] : [])); drawTrend("trend-p", [4, 5], ["--accent", "--warn"], plant.hp_trip);
+    if (tab === "alarms") updateAlarms(); else if (tab === "modbus") updateModbus(); else if (tab === "vars") updateVars(); }
+  requestAnimationFrame(frame);
+}
+function clickable(id, fn) { const g = $(id); g.addEventListener("click", fn); g.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } }); }
+async function start() {
+  try { Object.assign(profiles, JSON.parse(localStorage.getItem("evcosim-profiles") || "{}")); } catch (e) { /* storage unavailable */ }
+  try { host.downloads = await window.claude?.use?.("downloads") ?? null; } catch (e) { host.downloads = null; }
+  $("prj-open").hidden = !D.compiler; $("prj-open").onclick = $("welcome-open").onclick = openProject;
+  $("prj-save").onclick = saveProject; $("tp-open").onclick = openPanel; $("welcome-sample").onclick = openSample;
+  for (const e of document.querySelectorAll(".prj-field")) e.hidden = true;
+  $("prj-file").onchange = () => { const v = $("prj-file").value.trim().replace(/[\\/:*?"<>|]/g, ""); if (v) P.file = /\.ucjp$/i.test(v) ? v : v + ".ucjp"; showProject(); saveSession(); };
+  $("prj-name").onchange = () => { const v = $("prj-name").value.trim(); if (v) P.name = v; showProject(); saveSession(); };
+  $("prj-ctl").onchange = () => { P.controller = $("prj-ctl").value; showProject(); buildStatic(); saveSession(); };
+  $("project").onchange = () => selectProject(+$("project").value);
+  $("cfg-list").onchange = async () => { const c = P.configs[+$("cfg-list").value]; if (c && await applyConfig(c) && !$("cfg-note").textContent.includes("was made for")) note(`Opened "${c.name}".`); };
+  $("cfg-keep").onclick = keepConfig; $("cfg-remove").onclick = removeConfig; $("cfg-open").onclick = openConfigFile; $("cfg-save").onclick = saveConfigFile;
+  $("run").onclick = () => { running = !running; $("run").textContent = running ? "Pause" : "Run"; $("run").classList.toggle("primary", running); };
+  for (const b of document.querySelectorAll("[data-speed]")) b.onclick = () => { speed = +b.dataset.speed; document.querySelectorAll("[data-speed]").forEach(x => x.setAttribute("aria-pressed", x === b)); };
+  $("power").onclick = () => { if (P) { powerOn(false); hmi.home(); } };
+  $("restart").onclick = () => { if (P) applyConfig(currentConfig($("cfg-name").value.trim())); };
+  for (const b of document.querySelectorAll("[data-key]")) b.onclick = () => hmi.press(b.dataset.key);
+  lcd.tabIndex = 0;
+  lcd.addEventListener("keydown", e => { const k = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "enter", Escape: "esc" }[e.key]; if (k) { e.preventDefault(); hmi.press(k); } });
+  for (const n of [0, 1]) { clickable(`g-pump${n + 1}`, () => { plant.pump_failed[n] = !plant.pump_failed[n]; }); clickable(`g-valve${n + 1}`, () => { plant.valve_stuck[n] = !plant.valve_stuck[n]; }); }
+  $("lay-circuits").onchange = () => { wiring.layout.circuits = +$("lay-circuits").value; layoutChanged(); };
+  $("lay-pumps").onchange = () => { wiring.layout.pumps = +$("lay-pumps").value; layoutChanged(); };
+  $("lay-fs").onchange = () => { wiring.layout.flow_switch_per_pump = $("lay-fs").value === "1"; layoutChanged(); };
+  for (const c of [0, 1]) { clickable(`g-comp${c + 1}`, () => { plant.comp_fb_failed[c] = !plant.comp_fb_failed[c]; });
+    clickable(`g-hp${c + 1}`, () => { plant.hp_fault[c] = !plant.hp_fault[c]; }); clickable(`g-lp${c + 1}`, () => { plant.lp_fault[c] = !plant.lp_fault[c]; }); }
+  for (const b of document.querySelectorAll("[data-tab]")) b.onclick = () => { tab = b.dataset.tab; document.querySelectorAll("[data-tab]").forEach(x => { x.setAttribute("aria-pressed", x === b); $("tab-" + x.dataset.tab).hidden = x !== b; }); };
+  $("load").oninput = () => { plant.load_kw = +$("load").value; const f = $("pl-load_kw"); if (f) f.value = plant.load_kw; };
+  $("varq").oninput = buildVars;
+  tpInit(); setPanel(D.panel);
+  if (projects.length) await selectProject(0);
+  else if (!(D.compiler && await restoreSession())) { $("welcome").hidden = false; $("welcome-open").hidden = !D.compiler; $("welcome-sample").hidden = !D.compiler || !D.sample;
+    if (!D.compiler) $("prj-note").textContent = "This page was built without a project and without the files it needs to open one."; }
+  addEventListener("pagehide", saveSession);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) saveSession(); });
+  requestAnimationFrame(frame);
+}
+start().catch(e => { document.body.prepend(el("p", { className: "chip" }, "The simulator could not start: " + e.message)); });
+</script>

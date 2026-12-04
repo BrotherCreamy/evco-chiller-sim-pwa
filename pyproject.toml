@@ -1,0 +1,18 @@
+[project]
+name = "evcosim"
+version = "0.2.0"
+description = "Simulator and test rig for EVCO UNI-PRO 3 controller projects"
+requires-python = ">=3.9"
+
+[project.optional-dependencies]
+test = ["pytest", "pillow"]
+
+[tool.setuptools]
+packages = ["evcosim"]
+
+[tool.setuptools.package-data]
+evcosim = ["runtime.h", "web_template.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
