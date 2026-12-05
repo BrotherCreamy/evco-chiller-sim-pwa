@@ -210,6 +210,8 @@ self.addEventListener("activate", e => e.waitUntil(caches.keys()
   .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {{
   if (e.request.method !== "GET") return;
+  const host = new URL(e.request.url).host;                 // the app's own files and its fonts; anything else (the GitHub API) goes straight out
+  if (host !== location.host && !/^fonts[.](googleapis|gstatic)[.]com$/.test(host)) return;
   const page = e.request.mode === "navigate";
   e.respondWith((async () => {{
     const cache = await caches.open(CACHE);

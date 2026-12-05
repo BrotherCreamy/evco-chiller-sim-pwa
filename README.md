@@ -31,6 +31,7 @@ browser, so the last project and panel come back when the app is opened again.
 | In the page | |
 |---|---|
 | Project bar | Open and save the PLC project (EVCO UNI-PRO 3 `.ucjp` only); its file name, project name and PLC model can be changed and are written back on save. |
+| Open from GitHub | The project files as they are in a commit: choose repository, branch and commit. Read-only, through GitHub's API. For a private repository give a fine-grained personal access token with read-only Contents permission for that repository; it is kept in the browser and sent only to api.github.com. What has been fetched stays available offline. |
 | Configuration bar | The machine's physical configuration and wiring. Kept in the project file, or opened and saved as `.json`. |
 | PLC | Display with working keys; every terminal with its state. Click a digital input, or type into an analogue input, to force it. |
 | Plant | Pumps with ball valves, flow switches, one or two refrigerant circuits. Click a device to fail it; drag the heat load. |

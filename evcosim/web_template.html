@@ -40,7 +40,9 @@ button.primary, button[aria-pressed="true"] { background: var(--accent); color: 
 input[type=number], input[type=text], input[type=search] { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; width: 6.5em }
 .cfg { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin-bottom: 14px; padding: 10px 14px }
 .cfg label { font-size: 12px; color: var(--muted) }
-.cfg #cfg-name, .cfg #prj-file, .cfg #prj-name { width: 15em; max-width: 100% }
+.cfg #cfg-name, .cfg #prj-file, .cfg #prj-name, .cfg #gh-repo, .cfg #gh-token { width: 15em; max-width: 100% }
+.cfg #gh-commit { max-width: 100%; width: 30em }
+.cfg #gh-note, .cfg #gh-help { flex: 1 1 100% }
 .cfg #prj-note { flex: 1 1 100%; min-height: 1.2em }
 .term.absent { border-color: var(--fault) }
 .cfg #cfg-note { flex: 1 1 100%; min-height: 1.2em }
@@ -160,11 +162,23 @@ ul.notes { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 
 
 <div class="panel cfg" id="prjbar">
   <div class="ctl" id="prj-pick" hidden><label for="project">Project</label><select id="project"></select></div>
-  <div class="ctl"><button id="prj-open" class="primary" hidden title="An EVCO UNI-PRO 3 project file (.ucjp)">Open PLC project (UNI-PRO 3 .ucjp)…</button><button id="prj-save" hidden>Save PLC project</button></div>
+  <div class="ctl"><button id="prj-open" class="primary" hidden title="An EVCO UNI-PRO 3 project file (.ucjp)">Open PLC project (UNI-PRO 3 .ucjp)…</button><button id="prj-github" hidden>Open from GitHub…</button><button id="prj-save" hidden>Save PLC project</button></div>
   <div class="ctl prj-field"><label for="prj-file">File name</label><input type="text" id="prj-file" autocomplete="off" spellcheck="false"></div>
   <div class="ctl prj-field"><label for="prj-name">Project name</label><input type="text" id="prj-name" autocomplete="off" spellcheck="false"></div>
   <div class="ctl prj-field"><label for="prj-ctl">PLC model</label><select id="prj-ctl"></select></div>
   <div class="sub" id="prj-note" role="status"></div>
+</div>
+<div class="panel cfg" id="ghbar" hidden>
+  <div class="ctl"><label for="gh-repo">GitHub repository</label><input type="text" id="gh-repo" placeholder="owner/name" autocomplete="off" spellcheck="false"></div>
+  <div class="ctl"><label for="gh-token">Access token</label><input type="password" id="gh-token" placeholder="for a private repository" autocomplete="off">
+    <button id="gh-connect">Connect</button><button id="gh-forget">Forget token</button></div>
+  <div class="ctl"><label for="gh-branch">Branch</label><select id="gh-branch"></select></div>
+  <div class="ctl"><label for="gh-commit">Commit</label><select id="gh-commit"></select></div>
+  <div class="ctl"><label for="gh-ucjp">PLC project</label><select id="gh-ucjp"></select></div>
+  <div class="ctl"><label for="gh-tpf">HMI project</label><select id="gh-tpf"></select></div>
+  <div class="ctl"><button id="gh-open" class="primary">Open</button></div>
+  <div class="sub" id="gh-note" role="status"></div>
+  <div class="sub" id="gh-help">Opens the project files as they are in a commit. A token is needed only for a private repository: a fine-grained personal access token with read-only Contents permission for that one repository. It is kept in this browser and sent only to api.github.com.</div>
 </div>
 <div class="panel cfg" id="cfgbar" hidden>
   <div class="ctl"><label for="cfg-list">Configuration</label><select id="cfg-list"></select></div>
@@ -177,7 +191,7 @@ ul.notes { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 
   <h2>Open a PLC project to start</h2>
   <p>Choose an EVCO UNI-PRO 3 project file (<span class="mono">.ucjp</span>) from this computer; other PLC formats cannot be read. The page reads it here, in the browser: the file is not sent anywhere. It runs the project's own algorithms against a simulated plant, with the PLC's display, keys, terminals and Modbus map.</p>
   <p>The first project takes a little longer while the part of the page that reads project files starts up.</p>
-  <div class="ctl"><button class="primary" id="welcome-open">Open PLC project (UNI-PRO 3 .ucjp)…</button><button id="welcome-sample" hidden>Try the sample project</button></div>
+  <div class="ctl"><button class="primary" id="welcome-open">Open PLC project (UNI-PRO 3 .ucjp)…</button><button id="welcome-github" hidden>Open from GitHub…</button><button id="welcome-sample" hidden>Try the sample project</button></div>
 </div>
 
 <div class="grid" id="main" hidden>
@@ -919,7 +933,7 @@ function showProject() {
   const pick = $("project"); pick.textContent = ""; projects.forEach((x, k) => pick.append(el("option", { value: k }, x.file))); pick.value = projects.indexOf(P);
   $("prj-pick").hidden = projects.length < 2;
   $("title").textContent = "Controller simulator: " + P.name;
-  $("subtitle").textContent = `${P.file} on a simulated ${P.hardware.name}${P.hardware.name === P.controller ? "" : ` (${P.controller})`}: ${P.hardware.di} DI, ${P.hardware.do} DO, ${P.hardware.ai} AI, ${P.hardware.ao} AO`;
+  $("subtitle").textContent = (P.source ? `${P.source}: ` : "") + `${P.file} on a simulated ${P.hardware.name}${P.hardware.name === P.controller ? "" : ` (${P.controller})`}: ${P.hardware.di} DI, ${P.hardware.do} DO, ${P.hardware.ai} AI, ${P.hardware.ao} AO`;
   const kinds = [["DIn", "di", "DI"], ["DOut", "do", "DO"], ["AIn", "ai", "AI"], ["AOut", "ao", "AO"]], over = [];
   for (const [type, key, tag] of kinds) for (const t of Object.keys(io[type]).map(Number).sort((a, b) => a - b)) if (t > P.hardware[key]) over.push(tag + t);
   const parts = [];
@@ -1123,6 +1137,99 @@ async function selectProject(k) {
     : "This project file keeps no configuration yet. Choose the layout, wire it under Wiring and Program links, then Keep in project and Save PLC project.");
 }
 
+// ---------------------------------------------------------------- GitHub: open the project files of a commit
+// Read-only, through GitHub's REST API. Listings and files already fetched are kept in this browser,
+// so they are still there offline; a file is identified by its blob SHA, so it is compiled once.
+const gh = { repo: "", token: "", branch: "", commits: [], files: [] };
+const kvGet = async key => { try { return await kv("readonly", s => s.get(key)); } catch (e) { return undefined; } };
+const kvSet = async (key, value) => { try { await kv("readwrite", s => s.put(value, key)); } catch (e) { /* storage unavailable */ } };
+const ghSay = t => { $("gh-note").textContent = t; };
+function ghRemember() { try { localStorage.setItem("evcosim-github", JSON.stringify({ repo: gh.repo, token: gh.token, branch: gh.branch })); } catch (e) { /* storage unavailable */ } }
+async function ghApi(path, raw) {
+  const url = "https://api.github.com/repos/" + gh.repo + path;
+  const headers = { Accept: raw ? "application/vnd.github.raw" : "application/vnd.github+json" };   // nothing beyond what any browser page may send
+  if (gh.token) headers.Authorization = "Bearer " + gh.token;
+  let res;
+  try { res = await fetch(url, { headers, cache: "no-store" }); }
+  catch (e) { const kept = await kvGet("gh:" + url); if (kept !== undefined) return kept; throw new Error("GitHub could not be reached, and this has not been fetched before"); }
+  if (!res.ok) throw new Error(res.status === 401 ? "GitHub did not accept the token" : res.status === 404 ? `${gh.repo} was not found, or the token cannot read it`
+    : res.status === 403 || res.status === 429 ? "GitHub refused the request (rate limit, or the token lacks read access to Contents)" : "GitHub answered " + res.status);
+  const body = raw ? new Uint8Array(await res.arrayBuffer()) : await res.json();
+  kvSet("gh:" + url, body);
+  return body;
+}
+function ghFill(id, options, value) {
+  const sel = $(id); sel.textContent = ""; for (const [v, text] of options) sel.append(el("option", { value: v }, text));
+  if (value !== undefined && options.some(o => o[0] === value)) sel.value = value;
+}
+async function ghConnect() {
+  gh.repo = $("gh-repo").value.trim().replace(/^https?:\/\/github\.com\//, "").replace(/\.git$/, "").replace(/\/+$/, ""); gh.token = $("gh-token").value.trim();
+  if (!/^[\w.-]+\/[\w.-]+$/.test(gh.repo)) { ghSay("Give the repository as owner/name."); return; }
+  $("gh-repo").value = gh.repo;
+  try {
+    ghSay("Connecting…");
+    const info = await ghApi(""), branches = await ghApi("/branches?per_page=100");
+    ghFill("gh-branch", branches.map(b => [b.name, b.name]), branches.some(b => b.name === gh.branch) ? gh.branch : info.default_branch);
+    ghRemember(); await ghBranch();
+  } catch (e) { ghSay(e.message); }
+}
+async function ghBranch() {
+  gh.branch = $("gh-branch").value; ghRemember();
+  try {
+    gh.commits = await ghApi(`/commits?sha=${encodeURIComponent(gh.branch)}&per_page=40`);
+    ghFill("gh-commit", gh.commits.map((c, n) => [c.sha, `${c.commit.committer.date.slice(0, 16).replace("T", " ")}  ${c.sha.slice(0, 7)}  ${c.commit.message.split("\n")[0].slice(0, 70)}${n ? "" : "  (latest)"}`]));
+    await ghCommit();
+  } catch (e) { ghSay(e.message); }
+}
+async function ghCommit() {
+  try {
+    const tree = await ghApi(`/git/trees/${$("gh-commit").value}?recursive=1`);
+    gh.files = tree.tree.filter(f => f.type === "blob" && /\.(ucjp|tpf)$/i.test(f.path));
+    const pick = ext => gh.files.filter(f => f.path.toLowerCase().endsWith(ext)).map(f => [f.sha, f.path]);
+    const before = id => ($(id).selectedOptions[0] || {}).textContent, was = [before("gh-ucjp"), before("gh-tpf")];
+    const same = (list, text) => (list.find(o => o[1] === text) || [])[0];
+    ghFill("gh-ucjp", pick(".ucjp"), same(pick(".ucjp"), was[0]) || (pick(".ucjp").slice(-1)[0] || [])[0]);
+    ghFill("gh-tpf", [["", "none"], ...pick(".tpf")], same(pick(".tpf"), was[1]));
+    if (!same(pick(".tpf"), was[1])) ghMatchHmi();
+    ghSay(pick(".ucjp").length ? "" : "This commit has no .ucjp file.");
+  } catch (e) { ghSay(e.message); }
+}
+function ghMatchHmi() {   // the HMI project that goes with the PLC project chosen: the only one beside it, or the one whose name starts with the same word
+  const path = ($("gh-ucjp").selectedOptions[0] || {}).textContent; if (!path) return;
+  const dir = p => p.slice(0, p.lastIndexOf("/") + 1), word = p => p.slice(p.lastIndexOf("/") + 1).split(/[ _]/)[0];
+  let hits = gh.files.filter(f => /\.tpf$/i.test(f.path) && dir(f.path) === dir(path));
+  if (hits.length > 1) hits = hits.filter(f => word(f.path) === word(path));
+  $("gh-tpf").value = hits.length === 1 ? hits[0].sha : "";
+}
+async function ghBlob(sha) {
+  let bytes = await kvGet("blob:" + sha);
+  if (!bytes) { bytes = await ghApi("/git/blobs/" + sha, true); kvSet("blob:" + sha, bytes); }
+  return bytes;
+}
+async function ghOpen() {
+  const prj = $("gh-ucjp").selectedOptions[0], hmi = $("gh-tpf").selectedOptions[0], commit = gh.commits.find(c => c.sha === $("gh-commit").value);
+  if (!prj || !commit) { ghSay("Connect and choose a commit first."); return; }
+  const name = p => p.slice(p.lastIndexOf("/") + 1);
+  try {
+    ghSay(`Fetching ${prj.textContent}…`);
+    const bytes = await ghBlob(prj.value), key = `compiled:${D.build}:${prj.value}`;
+    if (!await openProjectBytes(bytes, name(prj.textContent), null, await kvGet(key))) { ghSay($("prj-note").textContent); return; }
+    P.source = `${gh.repo} @ ${commit.sha.slice(0, 7)} (${gh.branch}, ${commit.commit.committer.date.slice(0, 10)})`; kvSet(key, P.compiled); showProject();
+    if (hmi && hmi.value) {
+      ghSay(`Fetching ${hmi.textContent}…`);
+      const pkey = `compiled:${D.build}:${hmi.value}`; let json = await kvGet(pkey);
+      if (!json) { const mod = await compiler(ghSay); json = mod.compile_panel(await ghBlob(hmi.value), name(hmi.textContent)); kvSet(pkey, json); }
+      setPanel(JSON.parse(json)); session.panel = json;
+    }
+    ghSay(`Opened from commit ${commit.sha.slice(0, 7)}: ${commit.commit.message.split("\n")[0]}`); saveSession();
+  } catch (e) { ghSay(pyError(e)); }
+}
+function ghShow() {
+  $("ghbar").hidden = !$("ghbar").hidden; if ($("ghbar").hidden) return;
+  $("gh-repo").value = gh.repo; $("gh-token").value = gh.token;
+  if (gh.repo && !$("gh-branch").options.length) ghConnect();
+}
+
 // ---------------------------------------------------------------- the last opened project and panel are kept in this browser
 const session = { panel: null };
 function kv(mode, fn) {
@@ -1134,7 +1241,7 @@ async function saveSession() {
   if (!D.compiler) return;
   const p = projects.find(x => x.opened);
   const value = { build: D.build, panel: session.panel, project: p && p.ready ? { bytes: p.bytes, handle: p.handle, compiled: p.compiled, file: p.file, name: p.name, controller: p.controller,
-    original: p.original, configs: p.configs, defaultConfig: p.defaultConfig, storedText: p.storedText, current: p === P && wiring ? currentConfig($("cfg-name").value.trim()) : null } : null };
+    original: p.original, configs: p.configs, defaultConfig: p.defaultConfig, storedText: p.storedText, source: p.source || null, current: p === P && wiring ? currentConfig($("cfg-name").value.trim()) : null } : null };
   try { await kv("readwrite", s => s.put(value, "session")); }
   catch (e) { try { delete value.project.handle; await kv("readwrite", s => s.put(value, "session")); } catch (e2) { /* storage unavailable */ } }
 }
@@ -1145,7 +1252,7 @@ async function restoreSession() {
   const p = v.project; if (!p || !p.bytes) return false;
   if (!await openProjectBytes(p.bytes, p.original ? p.original.file : p.file, p.handle, v.build === D.build ? p.compiled : null)) return false;
   Object.assign(P, { file: p.file, name: p.name, controller: p.controller, configs: p.configs || [], defaultConfig: p.defaultConfig });
-  if (p.original) P.original = p.original; if (p.storedText) P.storedText = p.storedText;
+  if (p.original) P.original = p.original; if (p.storedText) P.storedText = p.storedText; if (p.source) P.source = p.source;
   showProject(); if (p.current) await applyConfig(p.current); else fillConfigList($("cfg-name").value);
   return true;
 }
@@ -1203,6 +1310,11 @@ async function start() {
   try { host.downloads = await window.claude?.use?.("downloads") ?? null; } catch (e) { host.downloads = null; }
   $("prj-open").hidden = !D.compiler; $("prj-open").onclick = $("welcome-open").onclick = openProject;
   $("prj-save").onclick = saveProject; $("tp-open").onclick = openPanel; $("welcome-sample").onclick = openSample;
+  try { Object.assign(gh, JSON.parse(localStorage.getItem("evcosim-github") || "{}")); } catch (e) { /* storage unavailable */ }
+  $("prj-github").hidden = !D.compiler; $("prj-github").onclick = $("welcome-github").onclick = ghShow;
+  $("gh-connect").onclick = ghConnect; $("gh-branch").onchange = ghBranch; $("gh-commit").onchange = ghCommit; $("gh-ucjp").onchange = ghMatchHmi; $("gh-open").onclick = ghOpen;
+  $("gh-forget").onclick = () => { gh.token = ""; $("gh-token").value = ""; ghRemember(); ghSay("The token is no longer kept in this browser."); };
+  for (const id of ["gh-repo", "gh-token"]) $(id).addEventListener("keydown", e => { if (e.key === "Enter") ghConnect(); });
   for (const e of document.querySelectorAll(".prj-field")) e.hidden = true;
   $("prj-file").onchange = () => { const v = $("prj-file").value.trim().replace(/[\\/:*?"<>|]/g, ""); if (v) P.file = /\.ucjp$/i.test(v) ? v : v + ".ucjp"; showProject(); saveSession(); };
   $("prj-name").onchange = () => { const v = $("prj-name").value.trim(); if (v) P.name = v; showProject(); saveSession(); };
@@ -1228,7 +1340,7 @@ async function start() {
   $("varq").oninput = buildVars;
   tpInit(); setPanel(D.panel);
   if (projects.length) await selectProject(0);
-  else if (!(D.compiler && await restoreSession())) { $("welcome").hidden = false; $("welcome-open").hidden = !D.compiler; $("welcome-sample").hidden = !D.compiler || !D.sample;
+  else if (!(D.compiler && await restoreSession())) { $("welcome").hidden = false; $("welcome-open").hidden = !D.compiler; $("welcome-sample").hidden = !D.compiler || !D.sample; $("welcome-github").hidden = !D.compiler;
     if (!D.compiler) $("prj-note").textContent = "This page was built without a project and without the files it needs to open one."; }
   addEventListener("pagehide", saveSession);
   document.addEventListener("visibilitychange", () => { if (document.hidden) saveSession(); });

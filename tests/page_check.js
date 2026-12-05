@@ -33,6 +33,60 @@ const fast = (p, n) => p.evaluate(n => { running = false; for (let i = 0; i < n;
     out.devicesAfter = await rows();
     out.sources = await p.$eval("#wr-di-3", s => [...s.options].map(o => o.textContent));
     out.modified = await p.evaluate(() => [plant.pumps, plant.circuits, plant.separate_flow_switches, $("cfg-note").textContent]);
+  } else if (mode === "github") {
+    // target = site folder, work = folder with a.ucjp (newest commit) and b.ucjp (the one before)
+    const server = http.createServer((req, res) => { let f = decodeURIComponent(req.url.split("?")[0]).replace(/^\/app/, ""); if (f.endsWith("/")) f += "index.html";
+      fs.readFile(target + f, (e, d) => { if (e) { res.writeHead(404); res.end(); } else { res.writeHead(200, { "content-type": TYPES[path.extname(f)] || "application/octet-stream" }); res.end(d); } }); });
+    await new Promise(r => server.listen(0, r));
+    const api = { calls: [], auth: new Set(), down: false };
+    const commits = [
+      { sha: "a".repeat(40), commit: { message: "Second version\n\nmore text", committer: { date: "2026-03-02T10:20:30Z" } } },
+      { sha: "b".repeat(40), commit: { message: "First version", committer: { date: "2026-03-01T09:00:00Z" } } }];
+    const trees = { ["a".repeat(40)]: [["machine/Chiller V2.ucjp", "1".repeat(40)], ["README.md", "9".repeat(40)]], ["b".repeat(40)]: [["machine/Chiller V1.ucjp", "2".repeat(40)]] };
+    const blobs = { ["1".repeat(40)]: fs.readFileSync(path.join(work, "a.ucjp")), ["2".repeat(40)]: fs.readFileSync(path.join(work, "b.ucjp")) };
+    await ctx.route("https://api.github.com/**", route => {
+      const req = route.request(), u = new URL(req.url()), rest = u.pathname.replace("/repos/someone/machine", "");
+      api.calls.push(rest + u.search); api.auth.add(req.headers().authorization || "none");
+      if (api.down) return route.abort();
+      if (!u.pathname.startsWith("/repos/someone/machine")) return route.fulfill({ status: 404, body: "{}" });
+      if (req.headers().authorization !== "Bearer t0ken") return route.fulfill({ status: 401, body: "{}" });
+      const json = body => route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+      if (rest === "") return json({ default_branch: "main", private: true });
+      if (rest === "/branches") return json([{ name: "main" }, { name: "work" }]);
+      if (rest === "/commits") return json(u.searchParams.get("sha") === "main" ? commits : commits.slice(1));
+      if (rest.startsWith("/git/trees/")) return json({ truncated: false, tree: (trees[rest.split("/")[3]] || []).map(([p2, sha]) => ({ path: p2, sha, type: "blob" })) });
+      if (rest.startsWith("/git/blobs/")) return route.fulfill({ status: 200, contentType: "application/octet-stream", headers: { "access-control-allow-origin": "*" }, body: blobs[rest.split("/")[3]] });
+      return route.fulfill({ status: 404, body: "{}" });
+    });
+    await p.goto(`http://localhost:${server.address().port}/app/`);
+    await p.click("#welcome-github");
+    await p.fill("#gh-repo", "https://github.com/someone/machine.git"); await p.fill("#gh-token", "wrong"); await p.click("#gh-connect");
+    await p.waitForFunction(() => $("gh-note").textContent.includes("token"));
+    out.badToken = await p.evaluate(() => $("gh-note").textContent);
+    await p.fill("#gh-token", "t0ken"); await p.click("#gh-connect");
+    await p.waitForFunction(() => $("gh-ucjp").options.length === 1 && $("gh-commit").options.length === 2);
+    out.listed = await p.evaluate(() => [$("gh-repo").value, [...$("gh-branch").options].map(o => o.value), $("gh-branch").value,
+      [...$("gh-commit").options].map(o => o.textContent), [...$("gh-ucjp").options].map(o => o.textContent), [...$("gh-tpf").options].map(o => o.textContent)]);
+    await p.click("#gh-open"); await p.waitForFunction(() => P && !busy && $("gh-note").textContent.startsWith("Opened"), null, { timeout: 120000 });
+    out.opened = await p.evaluate(() => [P.file, P.name, P.source, $("subtitle").textContent.split(":")[0], $("gh-note").textContent, P.configs.length]);
+    await fast(p, 350); out.runs = await p.evaluate(() => [plant.pump_on[0], plant.comp_on[0]]);
+    await p.selectOption("#gh-commit", "b".repeat(40)); await p.waitForFunction(() => $("gh-ucjp").selectedOptions[0].textContent.includes("V1"));
+    await p.click("#gh-open"); await p.waitForFunction(() => P && P.file === "Chiller V1.ucjp" && !busy && $("gh-note").textContent.startsWith("Opened"), null, { timeout: 60000 });
+    out.older = await p.evaluate(() => [P.file, P.source, P.configs.length]);
+    const before = api.calls.length;
+    api.down = true;                                     // GitHub unreachable: what was fetched before still opens
+    await p.selectOption("#gh-commit", "a".repeat(40)); await p.waitForFunction(() => $("gh-ucjp").selectedOptions[0].textContent.includes("V2"));
+    await p.click("#gh-open"); await p.waitForFunction(() => P && P.file === "Chiller V2.ucjp" && !busy && $("gh-note").textContent.startsWith("Opened"), null, { timeout: 60000 });
+    out.offline = await p.evaluate(() => [P.file, P.source]);
+    out.blobFetches = api.calls.filter(c => c.startsWith("/git/blobs/")).length;
+    api.down = false;
+    await p.waitForTimeout(300); await p.reload(); await p.waitForFunction(() => P && !busy, null, { timeout: 60000 });
+    out.restored = await p.evaluate(() => [P.file, P.source, JSON.parse(localStorage.getItem("evcosim-github"))]);
+    await p.click("#prj-github"); await p.waitForFunction(() => $("gh-commit").options.length === 2);
+    await p.click("#gh-forget");
+    out.forgotten = await p.evaluate(() => [JSON.parse(localStorage.getItem("evcosim-github")).token, $("gh-token").value]);
+    out.auth = [...api.auth].sort(); out.sawApi = api.calls.slice(0, 6);
+    server.close();
   } else {
     const server = http.createServer((req, res) => { let f = decodeURIComponent(req.url.split("?")[0]).replace(/^\/app/, ""); if (f.endsWith("/")) f += "index.html";
       fs.readFile(target + f, (e, d) => { if (e) { res.writeHead(404); res.end(); } else { res.writeHead(200, { "content-type": TYPES[path.extname(f)] || "application/octet-stream" }); res.end(d); } }); });
