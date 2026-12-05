@@ -1,6 +1,6 @@
 // Offline support. Everything the app is made of is fetched when it is installed; the page itself
 // is taken fresh from the network when there is one and from the cache when there is not.
-const CACHE = "evcosim-bfc80a87e9af";
+const CACHE = "evcosim-d6a46bfc087f";
 const FILES = ["./", "evcosim.zip", "icon-192.png", "icon-512.png", "index.html", "manifest.webmanifest", "sample.ucjp", "pyodide/pyodide.mjs", "pyodide/pyodide.asm.mjs", "pyodide/pyodide.asm.wasm", "pyodide/python_stdlib.zip", "pyodide/pyodide-lock.json"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys()

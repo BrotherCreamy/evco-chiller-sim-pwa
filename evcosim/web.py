@@ -48,7 +48,7 @@ def _glyphs(chars):
 
 
 def find_panel(prj):
-    """The Coolmay panel project (.tpf) that goes with a controller project: the only one in its
+    """The Coolmay HMI project (.tpf) that goes with a controller project: the only one in its
     folder, or the one whose name starts with the same word as the project file's name (its version, say)."""
     folder = os.path.dirname(os.path.abspath(prj.file))
     hits = sorted(glob.glob(os.path.join(folder, "*.tpf")))
@@ -292,8 +292,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("project", nargs="*", help="projects (.ucjp) to compile into the page; none for the plain app")
     ap.add_argument("-o", "--output", default="sim.html")
-    ap.add_argument("--panel", help="Coolmay touch-panel project (.tpf) to build in; default with projects: the one next to the first")
-    ap.add_argument("--no-panel", action="store_true", help="build no touch panel in")
+    ap.add_argument("--panel", help="Coolmay HMI project (.tpf) to build in; default with projects: the one next to the first")
+    ap.add_argument("--no-panel", action="store_true", help="build no HMI in")
     ap.add_argument("--pwa", metavar="DIR", help="write the installable site into DIR instead of one HTML file")
     ap.add_argument("--pyodide", metavar="DIR", help="with --pwa: folder of the pyodide npm package to copy the runtime from")
     ap.add_argument("--name", default="Controller Simulator", help="the page's title; the app's name with --pwa")

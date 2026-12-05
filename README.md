@@ -5,7 +5,7 @@ algorithm code, its display pages, terminals and Modbus map, wired to a small
 simulated chiller plant. There are two ways to use it:
 
 - **In the browser.** `docs/` is an installable web app (PWA). Open a `.ucjp`
-  from your disk and it runs; open a Coolmay panel project (`.tpf`) and its
+  from your disk and it runs; open a Coolmay HMI project (`.tpf`) and its
   screens work against the same controller. Nothing is uploaded: the files are
   read in the page. It works offline once installed.
 - **From Python**, for automated tests of a program (`Rig`, below).
@@ -30,11 +30,11 @@ browser, so the last project and panel come back when the app is opened again.
 
 | In the page | |
 |---|---|
-| Project bar | Open and save the project file; its file name, project name and controller selection can be changed and are written back on save. |
+| Project bar | Open and save the PLC project (EVCO UNI-PRO 3 `.ucjp` only); its file name, project name and PLC model can be changed and are written back on save. |
 | Configuration bar | The machine's physical configuration and wiring. Kept in the project file, or opened and saved as `.json`. |
-| Controller | Display with working keys; every terminal with its state. Click a digital input, or type into an analogue input, to force it. |
+| PLC | Display with working keys; every terminal with its state. Click a digital input, or type into an analogue input, to force it. |
 | Plant | Pumps with ball valves, flow switches, one or two refrigerant circuits. Click a device to fail it; drag the heat load. |
-| Touch panel | The panel project's screens, drawn from its file, reading and writing the controller's Modbus map. |
+| HMI | The Coolmay HMI project's screens, drawn from its file, reading and writing the PLC's Modbus map. |
 | Trends, alarms, Modbus, variables | Live. |
 
 ### Configurations
@@ -91,9 +91,10 @@ the JavaScript build and compares every variable, which is how the translator is
 | `evcosim/controller.py` | a running controller: cycles, I/O, Modbus access |
 | `evcosim/plant.py`, `config.py` | the plant model, `Rig`, configurations |
 | `evcosim/hmi.py` | the controller's display pages and keys |
-| `evcosim/coolmay.py` | a Coolmay panel project (`.tpf`): screens, objects, addresses |
+| `evcosim/coolmay.py` | a Coolmay HMI project (`.tpf`): screens, objects, addresses |
 | `evcosim/web.py`, `web_template.html` | the browser simulator |
 | `evcosim/differ.py` | C build against JavaScript build |
+| `evcosim/sanitize.py` | the project's C under the compiler's sanitizers: writes outside an array, undefined arithmetic |
 | `evcosim/demo.py` | the sample project |
 
 ## What is assumed
@@ -110,7 +111,7 @@ These things are not in it and are modelled; treat results that depend on them w
 4. **Cycle time** is 100 ms; second and minute tics come from simulated time.
 5. **The display's keys and letter shapes**: a generic 5 x 7 font, not the controller's.
 6. **The plant** is a generic lumped model with placeholder numbers.
-7. **The panel**: font sizes, numeric entry, option lists and momentary buttons are modelled;
+7. **The HMI**: font sizes, numeric entry, option lists and momentary buttons are modelled;
    3x and 4x addresses read the same table.
 
 The C that is translated is the dialect such projects use: fixed-width integers, `CJ_ANALOG`,

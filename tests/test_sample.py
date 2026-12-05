@@ -163,3 +163,42 @@ def test_a_difference_between_the_builds_would_be_reported(sample, monkeypatch):
     rig.run(120)
     found = trace.mismatches()
     assert found and found[0][1].endswith("CompStateMachine")
+
+
+# ------------------------------------------------------------------ what C leaves undefined
+def test_sample_program_stays_inside_its_arrays(sample):
+    from evcosim import sanitize
+    if not sanitize.available():
+        pytest.skip("gcc is not installed")
+    rig = Rig(sample)
+    trace = differ.Trace(rig.ctl, every=1000)
+    rig.run(120)
+    rig.plant.hp_fault[0] = True
+    rig.run(20)
+    assert sanitize.findings(trace) == []
+
+
+def test_a_write_outside_an_array_is_found(tmp_path):
+    """A block that fills one element too many: the normal build runs it without complaint."""
+    from evcosim import Controller, Project, demo, sanitize
+    if not sanitize.available():
+        pytest.skip("gcc is not installed")
+    b = demo.Builder("Overrun", "EPK3DXP")
+    n = b.var("VarPar", "P_Count", demo.BYTE, 3)
+    fill = b.algo("Fill", demo.BYTE, "CJ_BYTE i;\nfor (i = 0; i < count; i++)\n  out[i] = i + 1;", [("count", demo.BYTE, n)], out_dim=2)
+    b.var("VarVar", "Filled", demo.BYTE, 0, fill, dim=2)
+    b.var("VarVar", "Neighbour", demo.BYTE, 0)
+    path = tmp_path / "overrun.ucjp"
+    path.write_bytes(b.ucjp())
+    ctl = Controller(Project(path))
+    trace = differ.Trace(ctl, every=1000)
+    ctl.run(1)
+    assert ctl.get("Filled") == [1, 2]
+    found = sanitize.findings(trace)
+    assert [(name.rsplit("/", 1)[-1], what.split(" (")[0]) for name, what in found] == [("Fill", "write of 1 byte(s) outside an array")]
+    ctl.set("P_Count", 2)                    # inside the array: nothing to report
+    quiet = Controller(Project(path))
+    quiet.set("P_Count", 2)
+    trace = differ.Trace(quiet, every=1000)
+    quiet.run(1)
+    assert sanitize.findings(trace) == []

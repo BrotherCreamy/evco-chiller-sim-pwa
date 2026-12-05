@@ -160,10 +160,10 @@ ul.notes { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 
 
 <div class="panel cfg" id="prjbar">
   <div class="ctl" id="prj-pick" hidden><label for="project">Project</label><select id="project"></select></div>
-  <div class="ctl"><button id="prj-open" class="primary" hidden>Open project…</button><button id="prj-save" hidden>Save project</button></div>
+  <div class="ctl"><button id="prj-open" class="primary" hidden title="An EVCO UNI-PRO 3 project file (.ucjp)">Open PLC project (UNI-PRO 3 .ucjp)…</button><button id="prj-save" hidden>Save PLC project</button></div>
   <div class="ctl prj-field"><label for="prj-file">File name</label><input type="text" id="prj-file" autocomplete="off" spellcheck="false"></div>
   <div class="ctl prj-field"><label for="prj-name">Project name</label><input type="text" id="prj-name" autocomplete="off" spellcheck="false"></div>
-  <div class="ctl prj-field"><label for="prj-ctl">Controller</label><select id="prj-ctl"></select></div>
+  <div class="ctl prj-field"><label for="prj-ctl">PLC model</label><select id="prj-ctl"></select></div>
   <div class="sub" id="prj-note" role="status"></div>
 </div>
 <div class="panel cfg" id="cfgbar" hidden>
@@ -174,15 +174,15 @@ ul.notes { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 
   <div class="sub" id="cfg-note" role="status"></div>
 </div>
 <div class="panel" id="welcome" hidden>
-  <h2>Open a UNI-PRO 3 project to start</h2>
-  <p>Choose a <span class="mono">.ucjp</span> file from this computer. The page reads it here, in the browser: the file is not sent anywhere. It runs the project's own algorithms against a simulated plant, with the controller's display, keys, terminals and Modbus map.</p>
+  <h2>Open a PLC project to start</h2>
+  <p>Choose an EVCO UNI-PRO 3 project file (<span class="mono">.ucjp</span>) from this computer; other PLC formats cannot be read. The page reads it here, in the browser: the file is not sent anywhere. It runs the project's own algorithms against a simulated plant, with the PLC's display, keys, terminals and Modbus map.</p>
   <p>The first project takes a little longer while the part of the page that reads project files starts up.</p>
-  <div class="ctl"><button class="primary" id="welcome-open">Open project…</button><button id="welcome-sample" hidden>Try the sample project</button></div>
+  <div class="ctl"><button class="primary" id="welcome-open">Open PLC project (UNI-PRO 3 .ucjp)…</button><button id="welcome-sample" hidden>Try the sample project</button></div>
 </div>
 
 <div class="grid" id="main" hidden>
   <section class="panel">
-    <h2>Controller</h2>
+    <h2>PLC</h2>
     <div class="plc">
       <div><div class="strip-label">Digital inputs (click to force)</div><div class="strip" id="di"></div></div>
       <div><div class="strip-label">Analogue inputs (type a value to force, clear to release)</div><div class="strip" id="ai"></div></div>
@@ -269,16 +269,16 @@ ul.notes { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 
   </section>
 
   <section class="panel wide" id="tp-section" hidden>
-    <h2 id="tp-title">Touch panel</h2>
-    <div class="ctl" style="margin-bottom:10px"><button id="tp-open" hidden>Open panel project…</button><span class="sub" id="tp-note" role="status"></span></div>
+    <h2 id="tp-title">HMI</h2>
+    <div class="ctl" style="margin-bottom:10px"><button id="tp-open" hidden title="A Coolmay HMI project file (.tpf)">Open HMI project (Coolmay .tpf)…</button><span class="sub" id="tp-note" role="status"></span></div>
     <div id="tp-body" hidden>
     <div class="tp-wrap" id="tp-wrap">
-      <canvas id="tp" width="1600" height="960" aria-label="Touch panel screen"></canvas>
+      <canvas id="tp" width="1600" height="960" aria-label="HMI screen"></canvas>
       <input type="number" step="any" id="tp-entry" hidden aria-label="Value to send to the controller">
     </div>
-    <div class="load"><label for="tp-scale">Panel text size</label><input type="range" id="tp-scale" min="0.6" max="1.4" step="0.05" value="1"><span class="mono" id="tp-scale-val">100%</span></div>
+    <div class="load"><label for="tp-scale">HMI text size</label><input type="range" id="tp-scale" min="0.6" max="1.4" step="0.05" value="1"><span class="mono" id="tp-scale-val">100%</span></div>
     <p class="hint" id="tp-caption"></p>
-    <p class="hint">Screens, positions, texts and Modbus addresses come from the panel's own project file. Modelled, not taken from it: how large the file's font sizes come out (adjust it above to match your panel), numeric entry (a box here, a pop-up keypad on the panel), option lists (a touch steps to the next entry; the panel opens a list), momentary buttons, and input registers (3x) reading the same table as holding registers (4x).</p>
+    <p class="hint">Screens, positions, texts and Modbus addresses come from the HMI's own project file (Coolmay .tpf; other HMI formats cannot be read). Modelled, not taken from it: how large the file's font sizes come out (adjust it above to match your HMI), numeric entry (a box here, a pop-up keypad on the HMI), option lists (a touch steps to the next entry; the HMI opens a list), momentary buttons, and input registers (3x) reading the same table as holding registers (4x).</p>
     </div>
   </section>
 
@@ -796,13 +796,13 @@ function buildVars() {
 }
 function updateVars() { for (const td of document.querySelectorAll("#vartable td[data-i]")) { const i = +td.dataset.i; td.textContent = B[i].m === 1 ? get(i) : Array.from({ length: B[i].m }, (_, k) => get(i, k)).join(" "); } }
 
-// ---------------------------------------------------------------- touch panel (Coolmay), drawn from its project file
+// ---------------------------------------------------------------- HMI (Coolmay), drawn from its project file
 let TP = null, tpScreens = new Map();
 const tp = { screen: null, held: null, edit: null, image: new Map(), missing: [], scale: 1 };
 function tpTarget(a) { const n = +a.slice(2); return a[1] === "0" ? coils[n - 1] : regs[n - 1]; }   // 3x and 4x share one table
 function tpRead(a) { const i = tpTarget(a); return i === undefined ? undefined : a[1] === "0" ? (get(i) ? 1 : 0) : get(i); }
 function tpWrite(a, v) { const i = tpTarget(a); if (i !== undefined) set(i, v); }
-function tpText(g, o, text, fg) {   // the panel's font size, reduced if this browser's font would not fit the object's box
+function tpText(g, o, text, fg) {   // the HMI's font size, reduced if this browser's font would not fit the object's box
   const [x1, y1, x2, y2] = o.rect, face = `${o.bold ? "bold " : ""}%px Tahoma, Verdana, "DejaVu Sans", sans-serif`;
   let px = Math.min(o.size * tp.scale, (y2 - y1) * 0.86);   // the file's size taken as pixels, times the viewer's adjustment
   g.save(); g.beginPath(); g.rect(x1, y1, x2 - x1, y2 - y1); g.clip();
@@ -872,7 +872,7 @@ function tpCloseEntry(save) {
   if (save && box.value !== "" && Number.isFinite(+box.value) && (o.min == null || +box.value >= o.min) && (o.max == null || +box.value <= o.max)) tpWrite(o.address, Math.round(+box.value * 10 ** o.decimals));
   tp.edit = null; box.hidden = true;
 }
-function tpRefresh() {   // which of the panel's addresses the loaded program does not map
+function tpRefresh() {   // which of the HMI's addresses the loaded program does not map
   if (!TP || !P) return;
   const used = new Set(); for (const s of TP.screens) for (const o of s.objects) if (o.address) used.add(o.address);
   tp.missing = [...used].filter(a => tpTarget(a) === undefined).sort().map(a => a.slice(1));
@@ -880,7 +880,7 @@ function tpRefresh() {   // which of the panel's addresses the loaded program do
 function setPanel(panel) {
   TP = panel || null; tpScreens = TP ? new Map(TP.screens.map(s => [s.number, s])) : new Map(); tp.image = new Map(); tp.held = tp.edit = null;
   $("tp-section").hidden = !TP && !D.compiler; $("tp-body").hidden = !TP; $("tp-open").hidden = !D.compiler;
-  $("tp-title").textContent = TP ? `Touch panel: Coolmay ${TP.model} (${TP.file})` : "Touch panel";
+  $("tp-title").textContent = TP ? `HMI: Coolmay ${TP.model} (${TP.file})` : "HMI";
   if (!TP) return;
   tp.screen = TP.start;
   for (const s of TP.screens) for (const o of s.objects) if (o.states) for (const st of o.states) st.rect = o.rect;
@@ -925,7 +925,7 @@ function showProject() {
   const parts = [];
   if (over.length) parts.push(`The program uses ${over.join(", ")}, which this controller does not have.`);
   if (P.storedError) parts.push(P.storedError + ".");
-  if (projectChanged()) parts.push(P.bytes ? "Not saved yet: Save project writes the project file with these properties and the kept configurations." : "Changed here only: this page was built without the project file, so it cannot save one.");
+  if (projectChanged()) parts.push(P.bytes ? "Not saved yet: Save PLC project writes the project file with these properties and the kept configurations." : "Changed here only: this page was built without the project file, so it cannot save one.");
   $("prj-note").textContent = parts.join(" ");
   $("prj-save").hidden = !P.bytes;
 }
@@ -965,7 +965,7 @@ function lzrw1Compress(src) {   // the same output, byte for byte, as UNI-PRO's 
   return dst.subarray(0, d);
 }
 function unpackUcjp(file) {
-  if (String.fromCharCode(...file.subarray(0, 5)) !== "KQYV1") throw new Error("not a .ucjp file");
+  if (String.fromCharCode(...file.subarray(0, 5)) !== "KQYV1") throw new Error("it is not an EVCO UNI-PRO 3 project file (.ucjp)");
   return lzrw1Decompress(file.subarray(21).map(b => b ^ 0xAA));
 }
 function packUcjp(xml) {
@@ -1056,7 +1056,7 @@ async function saveProject() {
   if (P.controller !== P.original.controller && !profiles[P.controller]) { say(`To change a project to ${P.controller}, open any project made for that controller once first: the page takes that controller's project settings from it.`); return; }
   let data; try { data = buildProjectFile(); } catch (e) { say("The project file could not be written: " + e.message); return; }
   const fname = P.file.replace(/\.ucjp$/i, "") + ".ucjp";
-  let how; try { how = await saveFile(data, fname, P, "UNI-PRO project"); } catch (e) { say("The file was not saved: " + (e.message || e)); return; }
+  let how; try { how = await saveFile(data, fname, P, "EVCO UNI-PRO 3 project"); } catch (e) { say("The file was not saved: " + (e.message || e)); return; }
   if (!how) return;
   P.bytes = data; P.file = fname; P.original = { file: P.file, name: P.name, controller: P.controller }; P.storedText = JSON.stringify([P.configs, P.defaultConfig]);
   showProject(); say(how === "saved" ? `Saved ${fname}.` : `${fname} was ${how} to your downloads.`); saveSession();
@@ -1097,7 +1097,7 @@ async function openProjectBytes(bytes, name, handle, compiled) {
   return true;
 }
 async function openProject() {
-  const got = await pickFile([".ucjp"], "UNI-PRO project"); if (!got) return;
+  const got = await pickFile([".ucjp"], "EVCO UNI-PRO 3 project"); if (!got) return;
   if (await openProjectBytes(new Uint8Array(await got.file.arrayBuffer()), got.file.name, got.handle)) saveSession();
 }
 async function openSample() {   // a small project that comes with the page, to try it without a file of your own
@@ -1106,7 +1106,7 @@ async function openSample() {   // a small project that comes with the page, to 
   catch (e) { $("prj-note").textContent = "The sample project could not be loaded: " + (e.message || e); }
 }
 async function openPanel() {
-  const got = await pickFile([".tpf"], "Coolmay panel project"); if (!got) return;
+  const got = await pickFile([".tpf"], "Coolmay HMI project"); if (!got) return;
   const say = t => { $("tp-note").textContent = t; };
   try { const mod = await compiler(say); say(`Reading ${got.file.name}…`); await nextFrame();
     const json = mod.compile_panel(new Uint8Array(await got.file.arrayBuffer()), got.file.name);
@@ -1120,7 +1120,7 @@ async function selectProject(k) {
   const first = P.configs.find(c => c.name === P.defaultConfig) || P.configs[0];
   await applyConfig(first || blankConfig());
   if (!first) note(P.canStore === false ? "This project file has no description property to keep a configuration in: wire the machine below and use Save configuration… to keep it as a file."
-    : "This project file keeps no configuration yet. Choose the layout, wire it under Wiring and Program links, then Keep in project and Save project.");
+    : "This project file keeps no configuration yet. Choose the layout, wire it under Wiring and Program links, then Keep in project and Save PLC project.");
 }
 
 // ---------------------------------------------------------------- the last opened project and panel are kept in this browser
@@ -1165,13 +1165,13 @@ function keepConfig() {
   if (k >= 0) P.configs[k] = cfg; else P.configs.push(cfg);
   P.defaultConfig = name; wiring.name = name;
   fillConfigList(name); showProject(); saveSession();
-  note(`"${name}" is kept with the project and opens first.` + (P.bytes ? " Save project writes it into the project file." : ""));
+  note(`"${name}" is kept with the project and opens first.` + (P.bytes ? " Save PLC project writes it into the project file." : ""));
 }
 function removeConfig() {
   const k = +$("cfg-list").value; if ($("cfg-list").value === "" || !P.configs[k]) { note("Choose a kept configuration to remove."); return; }
   const [gone] = P.configs.splice(k, 1); if (P.defaultConfig === gone.name) P.defaultConfig = P.configs.length ? P.configs[0].name : null;
   fillConfigList($("cfg-name").value.trim()); showProject(); saveSession();
-  note(`Removed "${gone.name}" from the project.` + (P.bytes ? " Save project writes the change into the project file." : ""));
+  note(`Removed "${gone.name}" from the project.` + (P.bytes ? " Save PLC project writes the change into the project file." : ""));
 }
 const slug = name => name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "configuration";
 async function saveConfigFile() {

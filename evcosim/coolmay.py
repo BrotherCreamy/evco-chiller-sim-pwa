@@ -162,10 +162,10 @@ class Panel:
             with open(path, "rb") as f:
                 blob = f.read()
         if blob[:4] != b"vxpm":
-            raise ValueError(f"not a Coolmay .tpf file: {blob[:4]!r}")
+            raise ValueError("it is not a Coolmay HMI project file (.tpf)")
         data = zlib.decompress(blob[4:])
         if not data.startswith(b"VX-HMI"):
-            raise ValueError("unexpected content in the .tpf file")
+            raise ValueError("it is a .tpf file, but not in the Coolmay VX-HMI format this reads")
         self.model, _ = _lstr(data, 136)
         self.title, _ = _lstr(data, 158)
         m = re.search("Init Scene Group\0".encode("utf-16le"), data)
